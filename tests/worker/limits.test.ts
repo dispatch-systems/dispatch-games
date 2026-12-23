@@ -35,3 +35,16 @@ test('an IPv6 address counts with those that begin like it', () => {
   expect(line('2001:db8::1:2:3:4')).toBe(line('2001:db8::7'));
   expect(line('2001:db8:5::9')).not.toBe(line('2001:db8:6::9'));
 });
+
+test('of a body that is too long the rest is never read', async () => {
+  let given = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(to) {
+      given++;
+      to.enqueue(new Uint8Array(3000).fill(120));
+    },
+  });
+  const answer = await new Browser().fetch('/api/sign-in', { method: 'POST', body });
+  expect(answer.status).toBe(413);
+  expect(given).toBeLessThan(5);
+});
