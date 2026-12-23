@@ -167,14 +167,16 @@ test('an emailed code takes five tries and a quarter of an hour, and is sent onc
     });
   })();
   expect(spaced).toMatchObject({ status: 200, dsps: [] });
+  // Whoever asks for it.
+  const other = new Browser();
   for (const minute of [20, 22]) {
     at(`2030-01-10T20:${minute}:00Z`);
-    expect((await browser.post('/api/email', { email })).status).toBe(200);
+    expect((await other.post('/api/email', { email })).status).toBe(200);
   }
   at('2030-01-10T20:24:00Z');
-  expect(await browser.post('/api/email', { email })).toMatchObject({ error: 'too_many_codes' });
+  expect(await other.post('/api/email', { email })).toMatchObject({ error: 'too_many_codes' });
   at('2030-01-11T20:24:00Z');
-  expect((await browser.post('/api/email', { email })).status).toBe(200);
+  expect((await other.post('/api/email', { email })).status).toBe(200);
 });
 
 test('signing in takes the short code, username and password, and ten wrong ones make it wait', async () => {

@@ -71,6 +71,9 @@ Files are free to serve and the API is not, so a game asks the server only for w
 and the site keeps what it was told. A test holds the longest day of every daily game to 40
 requests, and `npm run sizes` the first visit to 90 KB.
 
+One address, and one player, may ask for so much a minute, each request counted by what answering it
+costs (`COSTS` in `src/worker/routes.ts`). Nobody honest should meet either limit.
+
 ## The lists
 
 What the daily games are made from, such as the words and puzzles still to come, is kept out of

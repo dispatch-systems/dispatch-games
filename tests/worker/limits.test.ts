@@ -1,0 +1,37 @@
+import { env } from 'cloudflare:workers';
+import { expect, test } from 'vitest';
+import { lineOf, within } from '../../src/worker/limits.ts';
+import { find } from '../../src/worker/routes.ts';
+import { Browser, makeDsp, makePlayer } from './site.ts';
+
+/** What `ask` is answered `times` over. A minute may turn meanwhile, and count from nothing again,
+ * so to be refused for sure takes more than two minutes' worth. */
+async function over(times: number, ask: (i: number) => Promise<{ status: number }>) {
+  const statuses = new Set<number>();
+  for (let i = 0; i < times; i++) statuses.add((await ask(i)).status);
+  return [...statuses].sort();
+}
+
+test('two hundred people join from one address in the same minute', async () => {
+  const each = ['GET /api/dsps/NLLG/abc234', 'POST /api/join', 'GET /api/today'];
+  for (let i = 0; i < 200; i++)
+    for (const asked of each) await within(env.ADDRESS, 'a station', find(asked)!.cost);
+});
+
+test('a player who asks for too much is refused, and the others at their address are not', async () => {
+  const { id } = await makeDsp();
+  const [busy, calm] = [await makePlayer(id, { role: 'manager' }), await makePlayer(id)];
+  expect(await over(121, () => busy.post('/api/invite'))).toEqual([200, 429]);
+  const beside = new Browser(busy.address);
+  beside.cookie = calm.cookie;
+  expect((await beside.get('/api/today')).status).toBe(200);
+});
+
+test('an IPv6 address counts with those that begin like it', () => {
+  const line = (address: string) =>
+    lineOf(new Request('https://games.test', { headers: { 'cf-connecting-ip': address } }));
+  expect(line('203.0.113.7')).toBe('203.0.113.7');
+  expect(line('2001:db8:5:1:a:b:c:d')).toBe(line('2001:db8:5::9'));
+  expect(line('2001:db8::1:2:3:4')).toBe(line('2001:db8::7'));
+  expect(line('2001:db8:5::9')).not.toBe(line('2001:db8:6::9'));
+});

@@ -43,8 +43,17 @@ export default defineConfig(({ mode }) => ({
       // The address codes are sent from, on a domain Cloudflare sends email for. Without one the
       // site sends none, and nobody can claim a DSP.
       MAIL_FROM: bindings.text<string>(process.env.MAIL_FROM ?? ''),
-      // How often one address may ask for what needs no sign-in.
-      ANYONE: bindings.rateLimit({ namespace: '7101', simple: { limit: 100, period: 60 } }),
+      // What one address may ask for in a minute, and one player, in the cheapest requests there are
+      // (src/worker/routes.ts). Two hundred people can join from a station's in the same minute.
+      // Workers of one account share what they count under a number, so the test site has its own.
+      ADDRESS: bindings.rateLimit({
+        namespace: mode === 'dev' ? '7201' : '7101',
+        simple: { limit: 14_000, period: 60 },
+      }),
+      PLAYER: bindings.rateLimit({
+        namespace: mode === 'dev' ? '7202' : '7102',
+        simple: { limit: 600, period: 60 },
+      }),
     },
   },
 }));

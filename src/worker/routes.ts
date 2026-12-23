@@ -7,6 +7,7 @@ import { leaderboard } from './boards.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
+import { within } from './limits.ts';
 import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, today } from './plays.ts';
@@ -23,6 +24,8 @@ export interface Asked {
   params: Record<string, string>;
   /** What it says, which nothing has checked. */
   sent: Sent;
+  /** What answering it costs, as `COSTS` has it. */
+  cost: number;
 }
 type Answer = (asked: Asked) => Promise<unknown>;
 type PlayerAnswer = (asked: Asked & { player: Player }) => Promise<unknown>;
@@ -32,6 +35,7 @@ const signed =
   (answer: PlayerAnswer): Answer =>
   async (asked) => {
     const { player, renew } = await signedIn(asked.db, asked.request, asked.now);
+    await within(asked.env.PLAYER, String(player.id), asked.cost);
     const answered = await answer({ ...asked, player });
     return answered instanceof Response ? answered : json(answered ?? {}, { cookies: renew });
   };
@@ -43,22 +47,13 @@ const playing = (answer: PlayerAnswer) =>
     return answer(asked);
   });
 
-/** Answers anyone, but only so many times a minute. An address is often a whole station's. */
-const anyone =
-  (answer: Answer): Answer =>
-  async (asked) => {
-    const key = asked.request.headers.get('cf-connecting-ip') ?? '';
-    const { success } = await asked.env.ANYONE.limit({ key });
-    if (!success) throw new Fault('too_many', 429);
-    return answer(asked);
-  };
-
 /** Signs in whoever `answer` names. */
-const signing = (answer: (asked: Asked) => Promise<Known>) =>
-  anyone(async (asked) => {
+const signing =
+  (answer: (asked: Asked) => Promise<Known>): Answer =>
+  async (asked) => {
     const known = await answer(asked);
     return json({}, { cookies: await signIn(asked.db, known, asked.now) });
-  });
+  };
 
 /** Answers the platform owner alone. */
 const owning =
@@ -88,27 +83,27 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
   'POST /api/join': signing(({ db, sent, now }) => accounts.join(db, sent, now)),
   'POST /api/claim': signing(({ db, sent, now }) => accounts.claim(db, sent, now)),
-  'POST /api/claim/check': anyone(({ db, sent }) => accounts.checkDsp(db, sent)),
-  'POST /api/claim/dispute': anyone(({ db, sent, now }) => accounts.dispute(db, sent, now)),
-  'GET /api/dsps/:code': anyone(async ({ db, params }) => {
+  'POST /api/claim/check': ({ db, sent }) => accounts.checkDsp(db, sent),
+  'POST /api/claim/dispute': ({ db, sent, now }) => accounts.dispute(db, sent, now),
+  'GET /api/dsps/:code': async ({ db, params }) => {
     const { code, name, station } = await accounts.dspByCode(db, params.code);
     return { code, name, station };
-  }),
-  'GET /api/dsps/:code/:invite': anyone(async ({ db, params }) => {
+  },
+  'GET /api/dsps/:code/:invite': async ({ db, params }) => {
     const { code, name, station } = await accounts.invitedTo(db, params.code, params.invite);
     return { code, name, station };
-  }),
-  'POST /api/email': anyone(({ env, sent, now }) => sendCode(env, names.email(sent), now)),
-  'POST /api/email/check': anyone(async ({ db, sent, now }) => {
+  },
+  'POST /api/email': ({ env, sent, now }) => sendCode(env, names.email(sent), now),
+  'POST /api/email/check': async ({ db, sent, now }) => {
     const address = names.email(sent);
     const pass = await checkCode(db, address, String(sent.code).replace(/\s/g, ''), now);
     return { pass, dsps: await accounts.claimedBy(db, address) };
-  }),
+  },
   'POST /api/email/reset': signing(({ db, sent, now }) => accounts.resetByEmail(db, sent, now)),
-  'GET /api/resets/:token': anyone(async ({ db, params, now }) => {
+  'GET /api/resets/:token': async ({ db, params, now }) => {
     const { username, code, name } = await accounts.resetting(db, params.token!, now);
     return { username, code, name };
-  }),
+  },
   'POST /api/resets/:token': signing(({ db, params, sent, now }) =>
     accounts.resetByLink(db, params.token!, sent, now),
   ),
@@ -154,9 +149,8 @@ const ROUTES: Record<string, Answer> = {
   }),
 
   // What the platform owner does.
-  'POST /api/admin/open': anyone(async ({ db, sent, now }) =>
+  'POST /api/admin/open': async ({ db, sent, now }) =>
     json({}, { cookies: [await admin.open(db, sent, now)] }),
-  ),
   'GET /api/admin': owning(({ db, now }) => admin.overview(db, now)),
   'POST /api/admin/dsps/:id/verified': owning(({ db, params, sent, now }) =>
     admin.verify(db, params.id, sent, now),
@@ -182,6 +176,45 @@ const ROUTES: Record<string, Answer> = {
   ),
 };
 
+/** What answering costs, in the cheapest requests there are, which the rest are. One address may ask
+ * for so much a minute, and so may one player, as cloudflare.config.ts says. */
+const COSTS: Record<string, number> = {
+  // An email costs as much as a thousand requests.
+  'POST /api/email': 2000,
+  // A password takes long to check or to keep, so that guessing one does.
+  'POST /api/sign-in': 20,
+  'POST /api/join': 20,
+  'POST /api/claim': 20,
+  'POST /api/email/reset': 20,
+  'POST /api/resets/:token': 20,
+  'POST /api/me/password': 40,
+  'POST /api/me/delete': 20,
+  'POST /api/players/:id/owner': 20,
+  'POST /api/dsp/delete': 20,
+  // These cost little, but anyone may guess with them.
+  'POST /api/claim/check': 20,
+  'POST /api/claim/dispute': 20,
+  'GET /api/dsps/:code': 20,
+  'GET /api/dsps/:code/:invite': 20,
+  'POST /api/email/check': 20,
+  'GET /api/resets/:token': 20,
+  'POST /api/admin/open': 20,
+  // These read everyone at a DSP.
+  'GET /api/today': 20,
+  'GET /api/boards/:who/:game/:period': 10,
+  'GET /api/players': 10,
+  // And these write.
+  'POST /api/games/:game/:move': 5,
+  'POST /api/move': 10,
+  'POST /api/me': 10,
+  'POST /api/players/:id/username': 10,
+  'POST /api/players/:id/role': 10,
+  'POST /api/players/:id/remove': 10,
+  'POST /api/players/:id/reset': 10,
+  'POST /api/invite': 10,
+  'POST /api/dsp': 10,
+};
+
 /** The route a method and an address name, with the parts it leaves open. */
 export function find(asked: string) {
   const given = asked.split('/');
@@ -191,7 +224,11 @@ export function find(asked: string) {
     if (parts.length !== given.length) continue;
     if (!parts.every((part, i) => open(part) || part === given[i])) continue;
     const params = parts.flatMap((part, i) => (open(part) ? [[part.slice(1), given[i]!]] : []));
-    return { answer, params: Object.fromEntries(params) as Record<string, string> };
+    return {
+      answer,
+      params: Object.fromEntries(params) as Record<string, string>,
+      cost: COSTS[route] ?? 1,
+    };
   }
   return undefined;
 }

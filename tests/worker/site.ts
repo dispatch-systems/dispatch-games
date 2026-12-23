@@ -42,13 +42,23 @@ const testEnv = {
   },
 } as unknown as Env;
 
-/** Someone's browser, signed in or not. */
+let browsers = 0;
+/** Someone's browser, signed in or not, at an address of its own unless it is given one. */
 export class Browser {
+  readonly address: string;
+  constructor(address = `10.0.0.${browsers++}`) {
+    this.address = address;
+  }
   /** The player whose it is, where a test made them. */
   id = 0;
   cookie = '';
   async fetch(path: string, init: RequestInit = {}) {
-    const headers = { cookie: this.cookie, origin: ORIGIN, ...(init.headers as object) };
+    const headers = {
+      cookie: this.cookie,
+      origin: ORIGIN,
+      'cf-connecting-ip': this.address,
+      ...(init.headers as object),
+    };
     const request = new Request(ORIGIN + path, { ...init, headers });
     const response = await worker.fetch(request as never, testEnv);
     const cookies = response.headers.getSetCookie();
