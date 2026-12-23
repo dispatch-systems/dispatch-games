@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'node', include: ['tests/*.test.ts'] } },
+      { test: { name: 'node', include: ['tests/*.test.ts', 'tests/games/*.test.ts'] } },
       {
         // The Worker's, run in Cloudflare's own runtime with a database of its own.
         define: { VERSION: JSON.stringify('test') },

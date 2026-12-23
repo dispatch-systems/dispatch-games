@@ -30,6 +30,12 @@ and a release is `dev` merged into `main`. Cloudflare builds and deploys each as
 
 A migration that has been deployed is never edited: a change to a table is a new file.
 
+## A daily game
+
+Its folder has `rules.ts`, or files like it, which the page and the server may both use, and
+`server.ts`, which only the server does: it makes a day, takes a player's moves and says what they
+may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
+
 ## What a visit costs
 
 Files are free to serve and the API is not, so a game asks the server only for what it can't know.
@@ -48,7 +54,8 @@ change and share it, including running it for their own business, but not offer 
 built from it to others as a competing commercial product or service, hosted or not. Two years
 after each version is released, that version is also available under the Apache License 2.0.
 
-The typeface is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the
+The words Wordy takes come from [SCOWL](http://wordlist.aspell.net), under
+[its own notices](src/games/wordy/SCOWL-COPYRIGHT.txt). The typeface is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the
 [SIL Open Font License](src/site/font/OFL.txt). The map in Pin City is drawn from
 [us-atlas](https://github.com/topojson/us-atlas) (ISC), which is made from the Census Bureau's
 boundaries.
