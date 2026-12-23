@@ -45,20 +45,20 @@ CREATE UNIQUE INDEX players_owner ON players (dsp) WHERE role='owner';
 -- What a player earned at a DSP they have since left, which stays in its total. `scores` has all
 -- they ever earned, so the rest of that is their present DSP's.
 CREATE TABLE moved (
-  -- Nobody's once the DSP is deleted, and still not their present one's.
-  dsp INTEGER REFERENCES dsps (id) ON DELETE SET NULL,
+  -- It may be deleted since, and what was earned there is still not their present one's.
+  dsp INTEGER NOT NULL,
   period TEXT NOT NULL,
   game TEXT NOT NULL,
   player INTEGER NOT NULL REFERENCES players (id) ON DELETE CASCADE,
   points INTEGER NOT NULL,
   share INTEGER NOT NULL,
-  UNIQUE (dsp, period, game, player)
-) STRICT;
+  PRIMARY KEY (dsp, period, game, player)
+) STRICT, WITHOUT ROWID;
 CREATE INDEX moved_player ON moved (player, period, game);
 
 -- What the platform owner is asked to look at.
 CREATE TABLE reports (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   -- `username` may be a bad one, `scores` can't be true, `dsp` is someone else's.
   kind TEXT NOT NULL CHECK (kind IN ('username', 'scores', 'dsp')),
   dsp INTEGER NOT NULL REFERENCES dsps (id) ON DELETE CASCADE,

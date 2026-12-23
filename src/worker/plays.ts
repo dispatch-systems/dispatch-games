@@ -1,18 +1,21 @@
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
+import { places, type Places } from './boards.ts';
 import { dayAt, daysFrom, endOf, periodsOf } from './clock.ts';
 import { daysOn, type Day } from './days.ts';
 import { Fault } from './fault.ts';
 import type { Player } from './session.ts';
-import { rows, team, type Row } from './team.ts';
+import { OVERALL, rows, team, type Row } from './team.ts';
 
 /** How a finished day went. */
 export interface Result {
   points: number;
   /** `points` out of 100, as Overall counts them. */
   share: number;
-  /** Their place in their own DSP that day. */
-  rank: number;
+  /** Their place that day in their own DSP, unless their scores were removed since. */
+  rank: number | null;
+  /** The same among other DSPs' players, for a verified one's. */
+  places: Places | null;
 }
 
 /** A player's record in a game, over every day they have played. */
@@ -37,8 +40,8 @@ export interface Board {
   record: Standing;
 }
 
-/** Every daily game's points together. */
-export const OVERALL = 'overall';
+/** How many days in a row of the highest score there is are looked at. */
+const PERFECT = 3;
 
 const shareOf = (game: string, points: number) => Math.round((100 * points) / DAILY[game]!.most);
 const list = (values: unknown) => JSON.stringify(values);
@@ -70,9 +73,19 @@ const records = (db: D1Database, { id, dsp }: Player, day: string, games: string
        LEFT JOIN scores total ON total.player=?1 AND total.period='all' AND total.game=record.game
        WHERE record.player=?1 AND record.game IN (SELECT value FROM json_each(?4))`,
     )
-    .bind(id, day, dsp, list(games));
+    .bind(id, day, dsp.id, list(games));
 
-function board(game: string, day: string, given: Day, play: unknown, kept?: Kept): Board {
+/** What `board` is of: a game's day, and a player's play and record. */
+interface Shown {
+  game: string;
+  day: string;
+  given: Day;
+  play: unknown;
+  kept?: Kept;
+  places?: Places;
+}
+
+function board({ game, day, given, play, kept, places }: Shown): Board {
   const rules = DAILY[game]!;
   const points = rules.points(play, given.data);
   const part = Math.floor(100 * rules.progress(play));
@@ -83,7 +96,15 @@ function board(game: string, day: string, given: Day, play: unknown, kept?: Kept
     resetsAt: endOf(day),
     // A day begun shows that it is, as Vault's does with only a hint taken.
     progress: points !== null ? 100 : rules.turn(play) ? Math.min(99, Math.max(1, part)) : 0,
-    result: points === null ? null : { points, share: shareOf(game, points), rank: kept!.rank! },
+    result:
+      points === null
+        ? null
+        : {
+            points,
+            share: shareOf(game, points),
+            rank: kept?.rank ?? null,
+            places: places ?? null,
+          },
     record: {
       played: kept?.played ?? 0,
       // A day missed ends a streak, and today may still be played.
@@ -98,20 +119,33 @@ function board(game: string, day: string, given: Day, play: unknown, kept?: Kept
 /** The player's day so far in every daily game, and how their DSP's is going. */
 export async function today(db: D1Database, player: Player, now: number) {
   const day = dayAt(now);
-  const [days, [plays, kept, mates]] = await Promise.all([
+  const [days, [plays, kept, mates, hidden]] = await Promise.all([
     daysOn(db, day),
     db.batch([
-      db.prepare('SELECT game, play FROM plays WHERE player=? AND day=?').bind(player.id, day),
+      db
+        .prepare('SELECT game, play, points FROM plays WHERE player=? AND day=?')
+        .bind(player.id, day),
       records(db, player, day, Object.keys(DAILY)),
       team(db, player, day, OVERALL),
+      db.prepare('SELECT game FROM hidden'),
     ]),
   ]);
-  const saved = plays!.results as { game: string; play: string }[];
-  const boards = Object.entries(days).map(([game, given]) => {
-    const play = saved.find((each) => each.game === game)?.play;
-    const record = (kept!.results as Kept[]).find((each) => each.game === game);
-    return [game, board(game, day, given, play ? JSON.parse(play) : DAILY[game]!.start, record)];
-  });
+  const saved = plays!.results as { game: string; play: string; points: number | null }[];
+  const off = (hidden!.results as { game: string }[]).map(({ game }) => game);
+  // One whose scores were removed since has no place in its DSP either.
+  const ranks = (kept!.results as Kept[]).filter(({ rank }) => rank !== null);
+  const finished = saved.flatMap(({ game, points }) =>
+    points !== null && ranks.some((each) => each.game === game) ? [{ game, points }] : [],
+  );
+  const placed = await places(db, player, day, finished, now);
+  const boards = Object.entries(days)
+    .filter(([game]) => !off.includes(game))
+    .map(([game, given]) => {
+      const found = saved.find((each) => each.game === game);
+      const play: unknown = found ? JSON.parse(found.play) : DAILY[game]!.start;
+      const record = (kept!.results as Kept[]).find((each) => each.game === game);
+      return [game, board({ game, day, given, play, kept: record, places: placed[game] })];
+    });
   return {
     games: Object.fromEntries(boards) as Record<string, Board>,
     team: rows(mates!),
@@ -130,17 +164,18 @@ export async function move(
 ): Promise<{ board: Board; team?: Row[] }> {
   const rules = DAILY[game]!;
   const day = dayAt(now);
-  const [days, [plays, kept]] = await Promise.all([
+  const [days, [plays, kept, hidden]] = await Promise.all([
     daysOn(db, day),
     db.batch([
       db
         .prepare('SELECT play, stamp FROM plays WHERE player=? AND day=? AND game=?')
         .bind(player.id, day, game),
       db.prepare('SELECT totals FROM records WHERE player=? AND game=?').bind(player.id, game),
+      db.prepare('SELECT game FROM hidden WHERE game=?').bind(game),
     ]),
   ]);
   const given = days[game];
-  if (!given) throw new Fault('no_game_today', 503);
+  if (!given || hidden!.results.length) throw new Fault('no_game_today', 503);
   const row = plays!.results[0] as { play: string; stamp: number } | undefined;
   const before: unknown = row ? JSON.parse(row.play) : rules.start;
   const over = rules.points(before, given.data) !== null;
@@ -153,12 +188,14 @@ export async function move(
   const key = [player.id, day, game, stamp] as const;
   // What follows from the move is written only if the move was: the stamp says it is this one.
   const made = 'EXISTS (SELECT 1 FROM plays WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?4)';
+  // The platform owner may have hidden the game since it was read.
+  const open = 'NOT EXISTS (SELECT 1 FROM hidden WHERE game=?3)';
   const writes = row
     ? [
         db
           .prepare(
             `UPDATE plays SET play=?5, points=?6, stamp=?4
-             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?7`,
+             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?7 AND ${open}`,
           )
           .bind(...key, list(after), points, row.stamp),
       ]
@@ -166,7 +203,7 @@ export async function move(
         db
           .prepare(
             `INSERT INTO plays (player, day, game, stamp, play, points)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING`,
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${open} ON CONFLICT DO NOTHING`,
           )
           .bind(...key, list(after), points),
         db
@@ -193,10 +230,16 @@ export async function move(
         .prepare(
           `UPDATE records SET finished=?2, totals=?6,
              streak=iif(finished=?5, streak+1, 1),
-             best_streak=max(best_streak, iif(finished=?5, streak+1, 1))
+             best_streak=max(best_streak, iif(finished=?5, streak+1, 1)),
+             perfect=iif(?7, iif(finished=?5, perfect+1, 1), 0)
            WHERE player=?1 AND game=?3 AND finished<?2 AND ${made}`,
         )
-        .bind(...key, daysFrom(day, -1), list(rules.tally?.(totals, after, points) ?? totals)),
+        .bind(
+          ...key,
+          daysFrom(day, -1),
+          list(rules.tally?.(totals, after, points) ?? totals),
+          Number(points === rules.most),
+        ),
       db
         .prepare(
           `INSERT INTO scores (player, period, game, points, share)
@@ -206,6 +249,17 @@ export async function move(
         )
         .bind(...key, list(scores)),
     );
+    if (points === rules.most && !rules.often)
+      writes.push(
+        db
+          .prepare(
+            `INSERT INTO reports (kind, dsp, player, detail, created_at)
+             SELECT 'scores', ?5, player, game, ?6 FROM records
+             WHERE player=?1 AND game=?3 AND perfect>=${PERFECT} AND ${made}
+             ON CONFLICT DO NOTHING`,
+          )
+          .bind(...key, player.dsp.id, now),
+      );
   }
   writes.push(records(db, player, day, [game]));
   if (finished) writes.push(team(db, player, day, OVERALL));
@@ -213,5 +267,8 @@ export async function move(
   if (!answers[0]!.meta.changes) throw new Fault('moved', 409);
   const mates = finished ? rows(answers.pop()!) : undefined;
   const record = answers.pop()!.results[0] as Kept;
-  return { board: board(game, day, given, after, record), team: mates };
+  const scored = points === null || record.rank === null ? [] : [{ game, points }];
+  const placed = await places(db, player, day, scored, now);
+  const shown = { game, day, given, play: after, kept: record, places: placed[game] };
+  return { board: board(shown), team: mates };
 }

@@ -1,5 +1,5 @@
 import type { Sent } from '../games/daily.ts';
-import { doubt, named, sure } from './accounts.ts';
+import { coded, doubt, named, sure } from './accounts.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import type { Player } from './session.ts';
@@ -31,8 +31,8 @@ export async function players(db: D1Database, player: Player) {
         `SELECT id, username, first_name AS first, last_name AS last, role, created_at AS joined
          FROM players WHERE dsp=? AND removed_at IS NULL ORDER BY created_at, id`,
       )
-      .bind(player.dsp),
-    db.prepare('SELECT invite, wanted FROM dsps WHERE id=?').bind(player.dsp),
+      .bind(player.dsp.id),
+    db.prepare('SELECT invite, wanted FROM dsps WHERE id=?').bind(player.dsp.id),
   ]);
   const { invite, wanted } = dsp!.results[0] as { invite: string; wanted: string | null };
   return {
@@ -48,7 +48,7 @@ async function managed(db: D1Database, player: Player, id: unknown) {
   only(player, 'owner', 'manager');
   const row = await db
     .prepare('SELECT id, role FROM players WHERE id=? AND dsp=? AND removed_at IS NULL')
-    .bind(Number(id), player.dsp)
+    .bind(Number(id), player.dsp.id)
     .first<{ id: number; role: Player['role'] }>();
   if (!row) throw new Fault('no_player', 404);
   if (row.id === player.id || (player.role === 'manager' && row.role !== 'player'))
@@ -65,10 +65,10 @@ export async function renamePlayer(
 ) {
   const mate = await managed(db, player, id);
   const username = names.username(sent);
-  await named(db, player.dsp, username, () =>
+  await named(db, player.dsp.id, username, () =>
     db
       .prepare('UPDATE players SET username=? WHERE id=? AND dsp=?')
-      .bind(username, mate.id, player.dsp)
+      .bind(username, mate.id, player.dsp.id)
       .run(),
   );
   await doubt(db, mate.id, username, now);
@@ -81,7 +81,7 @@ export async function setRole(db: D1Database, player: Player, id: unknown, { rol
   if (role !== 'manager' && role !== 'player') throw new Fault('invalid', 400);
   await db
     .prepare("UPDATE players SET role=? WHERE id=? AND dsp=? AND role<>'owner'")
-    .bind(role, mate.id, player.dsp)
+    .bind(role, mate.id, player.dsp.id)
     .run();
 }
 
@@ -98,10 +98,10 @@ export async function handOver(db: D1Database, player: Player, id: unknown, sent
            SELECT 1 FROM players mate WHERE mate.id=?3 AND mate.dsp=?2 AND mate.removed_at IS NULL
          )`,
       )
-      .bind(player.id, player.dsp, mate.id),
+      .bind(player.id, player.dsp.id, mate.id),
     db
       .prepare("UPDATE players SET role='owner' WHERE id=? AND dsp=? AND changes()=1")
-      .bind(mate.id, player.dsp),
+      .bind(mate.id, player.dsp.id),
   ]);
   if (!taken!.meta.changes) throw new Fault('changed', 409);
 }
@@ -114,7 +114,7 @@ export async function removePlayer(db: D1Database, player: Player, id: unknown, 
       .prepare(
         "UPDATE players SET removed_at=?, role='player' WHERE id=? AND dsp=? AND role<>'owner'",
       )
-      .bind(now, mate.id, player.dsp),
+      .bind(now, mate.id, player.dsp.id),
     db.prepare('DELETE FROM sessions WHERE player=? AND changes()=1').bind(mate.id),
   ]);
 }
@@ -129,7 +129,7 @@ export async function resetLink(db: D1Database, player: Player, id: unknown, now
        SELECT id, ?, ? FROM players WHERE id=? AND dsp=? AND role=?
        ON CONFLICT (player) DO UPDATE SET token=excluded.token, expires_at=excluded.expires_at`,
     )
-    .bind(await digest(token), now + RESET_LASTS, mate.id, player.dsp, mate.role)
+    .bind(await digest(token), now + RESET_LASTS, mate.id, player.dsp.id, mate.role)
     .run();
   return { token };
 }
@@ -138,7 +138,7 @@ export async function resetLink(db: D1Database, player: Player, id: unknown, now
 export async function replaceInvite(db: D1Database, player: Player) {
   only(player, 'owner', 'manager');
   const invite = short(6);
-  await db.prepare('UPDATE dsps SET invite=? WHERE id=?').bind(invite, player.dsp).run();
+  await db.prepare('UPDATE dsps SET invite=? WHERE id=?').bind(invite, player.dsp.id).run();
   return { invite };
 }
 
@@ -147,27 +147,27 @@ export async function replaceInvite(db: D1Database, player: Player) {
 export async function editDsp(db: D1Database, player: Player, sent: Sent) {
   only(player, 'owner');
   const wanted = { name: names.dspName(sent), station: names.station(sent) };
-  const dsp = await db
-    .prepare('SELECT code, name, station, verified FROM dsps WHERE id=?')
-    .bind(player.dsp)
-    .first<{ code: string; name: string; station: string; verified: number }>();
+  const { dsp } = player;
   // Its own code may be one that is no longer given out.
-  const code = String(sent.code).trim().toUpperCase() === dsp!.code ? dsp!.code : names.code(sent);
-  const same = code === dsp!.code && wanted.name === dsp!.name && wanted.station === dsp!.station;
+  const code = String(sent.code).trim().toUpperCase() === dsp.code ? dsp.code : names.code(sent);
+  const same = code === dsp.code && wanted.name === dsp.name && wanted.station === dsp.station;
   const taken = await db
     .prepare('SELECT 1 FROM dsps WHERE code=? AND id<>?')
-    .bind(code, player.dsp)
+    .bind(code, dsp.id)
     .first();
   if (taken) throw new Fault('code_taken', 409);
-  if (dsp!.verified) {
+  if (dsp.verified) {
     const waiting = same ? null : JSON.stringify({ code, ...wanted });
-    await db.prepare('UPDATE dsps SET wanted=? WHERE id=?').bind(waiting, player.dsp).run();
+    await db.prepare('UPDATE dsps SET wanted=? WHERE id=?').bind(waiting, dsp.id).run();
     return { waiting: !same };
   }
-  await db
-    .prepare('UPDATE dsps SET code=?, name=?, station=? WHERE id=?')
-    .bind(code, wanted.name, wanted.station, player.dsp)
-    .run();
+  const { meta } = await coded(
+    db
+      .prepare('UPDATE dsps SET code=?, name=?, station=? WHERE id=? AND verified=0')
+      .bind(code, wanted.name, wanted.station, dsp.id)
+      .run(),
+  );
+  if (!meta.changes) throw new Fault('changed', 409);
   return { waiting: false };
 }
 
@@ -180,7 +180,7 @@ export async function deleteDsp(db: D1Database, player: Player, sent: Sent) {
       `DELETE FROM dsps WHERE id=?1
        AND EXISTS (SELECT 1 FROM players WHERE id=?2 AND dsp=?1 AND role='owner')`,
     )
-    .bind(player.dsp, player.id)
+    .bind(player.dsp.id, player.id)
     .run();
   if (!meta.changes) throw new Fault('forbidden', 403);
 }

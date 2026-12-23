@@ -1,6 +1,8 @@
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
+import * as admin from './admin.ts';
+import { leaderboard } from './boards.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
@@ -36,8 +38,7 @@ const signed =
 /** Answers a DSP's players alone. */
 const playing = (answer: PlayerAnswer) =>
   signed(async (asked) => {
-    if (asked.player.removed)
-      throw new Fault('removed', 403, { me: await accounts.me(asked.db, asked.player.id) });
+    if (asked.player.removed) throw new Fault('removed', 403, { me: asked.player });
     return answer(asked);
   });
 
@@ -58,21 +59,32 @@ const signing = (answer: (asked: Asked) => Promise<Known>) =>
     return json({}, { cookie: await signIn(asked.db, known, asked.now) });
   });
 
+/** Answers the platform owner alone. */
+const owning =
+  (answer: Answer): Answer =>
+  async (asked) => {
+    await admin.only(asked.db, asked.request, asked.now);
+    return answer(asked);
+  };
+
 /** Every address the API answers, by method. */
 const ROUTES: Record<string, Answer> = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
-  'GET /api/today': playing(async ({ db, player, now }) => {
-    const [me, day] = await Promise.all([accounts.me(db, player.id), today(db, player, now)]);
-    return { me, ...day };
-  }),
+  'GET /api/today': playing(async ({ db, player, now }) => ({
+    me: player,
+    ...(await today(db, player, now)),
+  })),
   'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
     const { game = '', move: name = '' } = params;
     if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
       throw new Fault('not_found', 404);
     return move(db, player, { game, name }, sent, now);
   }),
+  'GET /api/boards/:who/:game/:period': playing(({ db, player, params, now }) =>
+    leaderboard(db, player, params, now),
+  ),
 
   // Signing in, and getting an account to.
   'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
@@ -141,6 +153,34 @@ const ROUTES: Record<string, Answer> = {
     await managing.deleteDsp(db, player, sent);
     return json({}, { cookie: NO_COOKIE });
   }),
+
+  // What the platform owner does.
+  'POST /api/admin/open': anyone(async ({ db, sent, now }) =>
+    json({}, { cookie: await admin.open(db, sent, now) }),
+  ),
+  'GET /api/admin': owning(({ db, now }) => admin.overview(db, now)),
+  'POST /api/admin/dsps/:id/verified': owning(({ db, params, sent, now }) =>
+    admin.verify(db, params.id, sent, now),
+  ),
+  'POST /api/admin/dsps/:id/wanted': owning(({ db, params, sent, now }) =>
+    admin.answerWanted(db, params.id, sent, now),
+  ),
+  'POST /api/admin/dsps/:id/code': owning(({ db, params, sent, now }) =>
+    admin.recode(db, params.id, sent, now),
+  ),
+  'GET /api/admin/dsps/:id/players': owning(({ db, params }) => admin.playersAt(db, params.id)),
+  'POST /api/admin/players/:id/username': owning(({ db, params, sent, now }) =>
+    admin.rename(db, params.id, sent, now),
+  ),
+  'POST /api/admin/players/:id/reset': owning(({ db, params, now }) =>
+    admin.reset(db, params.id, now),
+  ),
+  'POST /api/admin/games/:game': owning(({ db, params, sent, now }) =>
+    admin.show(db, params.game!, sent, now),
+  ),
+  'POST /api/admin/reports/:id': owning(({ db, params, sent, now }) =>
+    admin.settle(db, params.id, sent, now),
+  ),
 };
 
 /** The route a method and an address name, with the parts it leaves open. */

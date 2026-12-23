@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "sizes": "node tooling/sizes.ts",
-    "release": "node tooling/release.ts"
+    "release": "node tooling/release.ts",
+    "admin": "node tooling/admin.ts"
   },
   "dependencies": {
     "obscenity": "^0.4.6",

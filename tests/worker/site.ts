@@ -1,9 +1,8 @@
 import { env } from 'cloudflare:workers';
 import worker from '../../src/worker/index.ts';
-import type { Me } from '../../src/worker/accounts.ts';
 import type { Board } from '../../src/worker/plays.ts';
 import type { Row } from '../../src/worker/team.ts';
-import { signIn } from '../../src/worker/session.ts';
+import { signIn, type Player } from '../../src/worker/session.ts';
 
 const ORIGIN = 'https://games.test';
 export const { DB } = env;
@@ -95,7 +94,7 @@ export class Browser {
 }
 type Answered = Record<string, unknown>;
 interface Today {
-  me: Me;
+  me: Player;
   games: Record<string, Board & Shown>;
   team: Row[];
 }
@@ -105,7 +104,7 @@ type Shown = Record<string, unknown>;
 interface Made {
   first?: string;
   last?: string;
-  role?: Me['role'];
+  role?: Player['role'];
 }
 export async function makePlayer(
   dsp: number,
@@ -122,6 +121,37 @@ export async function makePlayer(
   browser.cookie = (await signIn(DB, { id: browser.id, password: '' }, Date.now())).split(';')[0]!;
   return browser;
 }
+
+/** Gives a player points in a game over some periods, as finished days would. */
+export const earn = (
+  player: { id: number },
+  game: string,
+  points: number,
+  periods: string[],
+  share = points,
+) =>
+  DB.prepare(
+    `INSERT INTO scores (player, period, game, points, share)
+     SELECT ?1, value, ?2, ?3, ?4 FROM json_each(?5)
+     UNION ALL SELECT ?1, value, 'overall', ?4, ?4 FROM json_each(?5) WHERE ?2<>'overall'
+     ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
+  )
+    .bind(player.id, game, points, share, JSON.stringify(periods))
+    .run();
+
+/** The database, where `happens` does so each time several things have been read or written. */
+export const meanwhile = (happens: () => Promise<unknown>) =>
+  new Proxy(DB, {
+    get: (db, name) => {
+      const value = db[name as keyof D1Database] as (...given: unknown[]) => unknown;
+      if (name !== 'batch') return value.bind(db);
+      return async (...given: unknown[]) => {
+        const answer = await value.apply(db, given);
+        await happens();
+        return answer;
+      };
+    },
+  });
 
 /** What a day of a game was drawn as, answer and all. */
 export async function drawn<Day>(game: string, day: string) {

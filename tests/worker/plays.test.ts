@@ -77,6 +77,7 @@ test('a finished day scores in its game and overall, for the day, the month and 
     points: 5,
     share: 83,
     rank: 1,
+    places: null,
   });
   const { board, team } = await wordy(player, '2030-01-12', 2);
   expect(board).toMatchObject({

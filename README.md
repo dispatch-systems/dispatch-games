@@ -48,6 +48,15 @@ invite link. Only an owner's address is kept, and no name leaves the DSP.
 The site sends email from `MAIL_FROM`, an address on a domain the Cloudflare account sends email
 for, named when it is built. Without one it sends none.
 
+## Leaderboards
+
+A player's own DSP sees them as they are. The boards other DSPs see hold verified DSPs alone, and
+each is made at most once a minute, whoever looks. A DSP's own score is the average of its best
+five players.
+
+The platform owner verifies DSPs, hides games and answers reports at `/admin`. `npm run admin`
+prints a link that lets them in once.
+
 ## What a visit costs
 
 Files are free to serve and the API is not, so a game asks the server only for what it can't know.

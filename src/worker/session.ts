@@ -1,14 +1,16 @@
 import { Fault } from './fault.ts';
 import { digest, token } from './tokens.ts';
 
-/** Who is signed in. */
+/** Who is signed in, which the site shows them. */
 export interface Player {
   id: number;
-  dsp: number;
   username: string;
+  first: string;
+  last: string;
   role: 'owner' | 'manager' | 'player';
   /** Removed from the DSP, and signed in only to move to another or to go. */
   removed: boolean;
+  dsp: { id: number; code: string; name: string; station: string; verified: boolean };
 }
 
 const COOKIE = '__Host-session';
@@ -18,14 +20,17 @@ const LASTS = 400;
 /** How long before a sign-in in use is put off to last that long again. */
 const RENEW = 30 * DAY;
 
-const cookie = (value: string, days: number) =>
-  `${COOKIE}=${value}; Path=/; Max-Age=${days * 86_400}; HttpOnly; Secure; SameSite=Lax`;
+/** A cookie for a browser to hold for some seconds. */
+export const cookie = (name: string, value: string, seconds: number) =>
+  `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
+const kept = (value: string) => cookie(COOKIE, value, (LASTS * DAY) / 1000);
 /** Ends the browser's own copy. */
-export const NO_COOKIE = cookie('', 0);
+export const NO_COOKIE = cookie(COOKIE, '', 0);
 
-function held(request: Request) {
+/** What a request's browser holds by a name. */
+export function held(request: Request, name: string) {
   const cookies = (request.headers.get('cookie') ?? '').split('; ');
-  return cookies.find((each) => each.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  return cookies.find((each) => each.startsWith(`${name}=`))?.slice(name.length + 1);
 }
 
 /** Who may be signed in, and their password as it was kept when that was found out. */
@@ -46,34 +51,41 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
     .bind(await digest(value), now, id, password)
     .run();
   if (!meta.changes) throw new Fault('wrong_password', 422);
-  return cookie(value, LASTS);
+  return kept(value);
 }
 
 /** Who sent the request, and the cookie to renew theirs with when that is due. */
 export async function signedIn(db: D1Database, request: Request, now: number) {
-  const value = held(request);
+  const value = held(request, COOKIE);
   if (!value) throw new Fault('signed_out', 401);
   const key = await digest(value);
   const row = await db
     .prepare(
-      `SELECT player.id, player.dsp, player.username, player.role, player.removed_at AS removed,
-         session.renewed_at AS renewed
+      `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
+         player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
+         dsps.station, dsps.verified, session.renewed_at AS renewed
        FROM sessions session JOIN players player ON player.id=session.player
+       JOIN dsps ON dsps.id=player.dsp
        WHERE session.token=? AND session.renewed_at>?`,
     )
     .bind(key, now - LASTS * DAY)
-    .first<Omit<Player, 'removed'> & { removed: number | null; renewed: number }>();
+    .first<
+      Omit<Player, 'removed' | 'dsp'> &
+        Pick<Player['dsp'], 'code' | 'name' | 'station'> &
+        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>
+    >();
   if (!row) throw new Fault('signed_out', 401);
-  const { renewed, removed, ...rest } = row;
-  const player: Player = { ...rest, removed: removed !== null };
+  const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
+  const dsp = { id, code, name, station, verified: !!verified };
+  const player: Player = { ...rest, removed: !!removed, dsp };
   if (renewed > now - RENEW) return { player };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
-  return { player, renew: cookie(value, LASTS) };
+  return { player, renew: kept(value) };
 }
 
 /** Signs this browser out. */
 export async function signOut(db: D1Database, request: Request) {
-  const value = held(request);
+  const value = held(request, COOKIE);
   if (value)
     await db
       .prepare('DELETE FROM sessions WHERE token=?')

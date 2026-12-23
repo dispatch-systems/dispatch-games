@@ -40,7 +40,7 @@ test('a DSP is claimed with an emailed code, and its people join by its link', a
   expect(mail[0]).toMatchObject({ to: email, subject: expect.stringMatching(/^\d{6} is your/) });
   const { me } = await owner.today();
   expect(me).toMatchObject({ username: 'speedy42', first: 'Maria', role: 'owner', removed: false });
-  expect(me.dsp).toEqual({
+  expect(me.dsp).toMatchObject({
     code: 'NLLG',
     name: 'Northline Logistics',
     station: 'DNX4',
@@ -423,7 +423,7 @@ test('someone removed may only move, and what they earned stays with the DSP the
       .all(),
   ).toMatchObject({
     results: [
-      { dsp: null, points: 5 },
+      { dsp: to.id, points: 5 },
       { dsp: from.id, points: 11 },
     ],
   });

@@ -19,6 +19,11 @@ export interface Source {
 export interface Daily<Day, Play> {
   /** The most a day scores, which the overall score counts as 100. */
   most: number;
+  /** Whether someone good at it often scores the most. In any other, days of it in a row are put
+   * on the platform owner's list. */
+  often?: true;
+  /** Whether each item of its list is one day's alone, so the list runs out. */
+  once?: true;
   /** Makes a day, and names the items it used up. */
   draw(from: Source): Promise<{ day: Day; items?: string[] }>;
   /** A day not begun. */
