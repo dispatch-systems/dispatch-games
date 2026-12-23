@@ -41,7 +41,6 @@
 .sheet h2 {
   min-width: 0;
   padding-top: 4px;
-  overflow-wrap: anywhere;
 }
 
 .sheet header .round {

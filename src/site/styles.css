@@ -77,6 +77,13 @@ ul {
   list-style: none;
 }
 
+/* The name of a DSP or of someone there can be one long word. */
+h1,
+h2,
+.dsp-chip {
+  overflow-wrap: anywhere;
+}
+
 h1 {
   font-size: 46px;
   font-weight: 800;
@@ -346,7 +353,13 @@ i {
   min-width: 0;
 }
 
+.dsp-chip .code-box {
+  flex: none;
+  max-width: 60%;
+}
+
 .dsp-chip .link {
+  flex: none;
   margin-left: auto;
 }
 
