@@ -72,7 +72,10 @@ export default function Players() {
         </>
       )}
       {open === 'invite' && <InviteSheet everyone={answer} close={close} />}
-      {open === 'edit' && <EditDsp everyone={answer} close={close} />}
+      {/* Only what a verified one is to be called may be waiting. */}
+      {open === 'edit' && (answer || !me.dsp.verified) && (
+        <EditDsp everyone={answer} close={close} />
+      )}
       {typeof open === 'object' && <Manage mate={open} close={close} />}
     </Page>
   );

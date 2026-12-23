@@ -118,8 +118,8 @@ const ROUTES = {
     return { code, name, station };
   },
   'GET /api/dsps/:code/:invite': async ({ db, params }) => {
-    const { code, name, station } = await accounts.invitedTo(db, params.invite);
-    return { code, name, station };
+    const { id, code, name, station } = await accounts.invitedTo(db, params.invite);
+    return { id, code, name, station };
   },
   'POST /api/email': async ({ env, request, sent, now }) => {
     const address = names.email(sent);

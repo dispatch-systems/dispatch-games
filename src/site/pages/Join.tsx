@@ -25,7 +25,7 @@ export function Join({ known, ...invited }: Invited & { known: boolean }) {
     answer: dsp,
     failed,
     again,
-  } = useAsked<Dsp>(inviteAt(invited.code, invited.invite), 60_000);
+  } = useAsked<Dsp & { id: number }>(inviteAt(invited.code, invited.invite), 60_000);
 
   if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
   if (!dsp) return failed ? <Unreachable again={again} /> : <Solo />;
@@ -38,7 +38,7 @@ export function Join({ known, ...invited }: Invited & { known: boolean }) {
     );
   const me = session.is === 'player' ? session.today.me : session.me;
   // Its link still has the short code the DSP had before.
-  if (me.dsp.code === dsp.code && !me.removed)
+  if (me.dsp.id === dsp.id && !me.removed)
     return (
       <Solo>
         <Elsewhere to="/" />

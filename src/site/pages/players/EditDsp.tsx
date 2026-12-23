@@ -42,7 +42,7 @@ export function EditDsp({ everyone, close }: { everyone?: Players; close: () => 
           close();
         }}
       >
-        <DspFields key={String(!!everyone?.wanted)} dsp={everyone?.wanted ?? me.dsp} />
+        <DspFields dsp={everyone?.wanted ?? me.dsp} />
       </Form>
       <button
         type="button"

@@ -17,7 +17,7 @@ const PROVEN = 60 * MINUTE;
 const sixDigits = () =>
   String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
 
-/** Emails a code to `address`, at most one a minute. */
+/** Emails a code to `address`: at most one a minute, unless the last was used up. */
 export async function sendCode(env: Env, address: string, now: number) {
   if (!env.MAIL_FROM) throw new Fault('no_email', 503);
   const day = dayAt(now);
@@ -27,13 +27,14 @@ export async function sendCode(env: Env, address: string, now: number) {
      SELECT ?1, ?2, ?3, ?4 WHERE (${SENT} WHERE day=?4)<${ALL_DAY}
      ON CONFLICT DO UPDATE SET code=excluded.code, tries=0, sent_at=excluded.sent_at,
        sent=iif(day=excluded.day, sent+1, 1), day=excluded.day
-     WHERE sent_at<=?3-${MINUTE} AND (day<>excluded.day OR sent<${A_DAY})`,
+     WHERE (sent_at<=?3-${MINUTE} OR tries>=${TRIES}) AND (day<>excluded.day OR sent<${A_DAY})`,
   )
     .bind(address, await digest(address + code), now, day)
     .run();
   if (!meta.changes) {
     const row = await env.DB.prepare(
-      `SELECT (${SENT} WHERE day=?1) AS today, (SELECT sent_at FROM codes WHERE email=?2) AS last`,
+      `SELECT (${SENT} WHERE day=?1) AS today,
+         (SELECT sent_at FROM codes WHERE email=?2 AND tries<${TRIES}) AS last`,
     )
       .bind(day, address)
       .first<{ today: number; last: number | null }>();
