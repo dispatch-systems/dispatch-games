@@ -26,16 +26,18 @@ CREATE TABLE passes (
   expires_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
--- The link a player may set a new password with. It works while they are who it was made for: at
--- that DSP, in that role.
+-- The link a player may set a new password with.
 CREATE TABLE resets (
   player INTEGER PRIMARY KEY REFERENCES players (id) ON DELETE CASCADE,
   -- The SHA-256 of the link's end.
   token TEXT NOT NULL UNIQUE,
-  dsp INTEGER NOT NULL,
-  role TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 ) STRICT;
+-- It ends once used, and once they aren't who their DSP's manager made it for.
+CREATE TRIGGER resets_end AFTER UPDATE OF password, dsp, role, removed_at ON players
+BEGIN
+  DELETE FROM resets WHERE player=NEW.id;
+END;
 
 -- A DSP has one owner.
 CREATE UNIQUE INDEX players_owner ON players (dsp) WHERE role='owner';

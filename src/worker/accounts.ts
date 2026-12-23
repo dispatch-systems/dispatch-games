@@ -223,64 +223,64 @@ export async function claimedBy(db: D1Database, address: string) {
   return results;
 }
 
-/** A player as they were when they were let set a new password. */
-type Account = Known & Pick<Player, 'dsp' | 'role'>;
-
-/** Gives a player a new password, if they are still who was let set one. It signs them out
- * everywhere, and ends any link to set another. */
-async function renew(db: D1Database, was: Account, password: string): Promise<Known> {
+/** Gives a player a new password, which signs them out everywhere. `proof` is what let them, and
+ * has to hold still: another change may have come first. */
+async function renew(
+  db: D1Database,
+  id: number,
+  password: string,
+  proof: string,
+  value: string,
+): Promise<Known> {
   const [renewed] = await db.batch([
     db
-      .prepare(
-        'UPDATE players SET password=?, tries=0 WHERE id=? AND password=? AND dsp=? AND role=?',
-      )
-      .bind(password, was.id, was.password, was.dsp, was.role),
-    db.prepare('DELETE FROM sessions WHERE player=? AND changes()=1').bind(was.id),
-    db.prepare('DELETE FROM resets WHERE player=?').bind(was.id),
+      .prepare(`UPDATE players SET password=?1, tries=0 WHERE id=?2 AND ${proof}`)
+      .bind(password, id, value),
+    db.prepare('DELETE FROM sessions WHERE player=? AND changes()=1').bind(id),
   ]);
   if (!renewed!.meta.changes) throw new Fault('changed', 409);
-  return { id: was.id, password };
+  return { id, password };
 }
 
 /** Sets the password of whoever claimed a DSP, by the address they claimed it with. */
 export async function resetByEmail(db: D1Database, sent: Sent, now: number) {
   const address = await provenBy(db, sent.pass, now);
-  const { id } = await dspByCode(db, sent.code);
+  const dsp = await dspByCode(db, sent.code);
   const row = await db
-    .prepare('SELECT id, dsp, role, password FROM players WHERE dsp=? AND email=?')
-    .bind(id, address)
-    .first<Account>();
+    .prepare('SELECT id FROM players WHERE dsp=? AND email=?')
+    .bind(dsp.id, address)
+    .first<{ id: number }>();
   if (!row) throw new Fault('no_player', 404);
   const password = await lock(names.password(sent));
   await spend(db, sent.pass);
-  return renew(db, row, password);
+  return renew(db, row.id, password, 'email=?3', address);
 }
 
 /** Whose password a reset link sets. */
 export async function resetting(db: D1Database, token: string, now: number) {
   const row = await db
     .prepare(
-      `SELECT player.id, player.dsp, player.role, player.password, player.username, dsps.code, dsps.name
-       FROM resets reset
-       JOIN players player ON player.id=reset.player AND player.dsp=reset.dsp AND player.role=reset.role
-       JOIN dsps ON dsps.id=player.dsp
+      `SELECT player.id, player.username, dsps.code, dsps.name FROM resets reset
+       JOIN players player ON player.id=reset.player JOIN dsps ON dsps.id=player.dsp
        WHERE reset.token=? AND reset.expires_at>?`,
     )
     .bind(await digest(token), now)
-    .first<Account & { username: string; code: string; name: string }>();
+    .first<{ id: number; username: string; code: string; name: string }>();
   if (!row) throw new Fault('no_reset', 404);
   return row;
 }
 
 export async function resetByLink(db: D1Database, token: string, sent: Sent, now: number) {
-  const account = await resetting(db, token, now);
-  return renew(db, account, await lock(names.password(sent)));
+  const { id } = await resetting(db, token, now);
+  const password = await lock(names.password(sent));
+  const linked = 'EXISTS (SELECT 1 FROM resets WHERE player=?2 AND token=?3)';
+  return renew(db, id, password, linked, await digest(token));
 }
 
 /** Changes a player's own password, for one who knows the old. */
 export async function changePassword(db: D1Database, player: Player, sent: Sent) {
-  const known = await sure(db, player, sent);
-  return renew(db, { ...player, ...known }, await lock(names.password(sent, 'next')));
+  const { id, password } = await sure(db, player, sent);
+  return renew(db, id, await lock(names.password(sent, 'next')), 'password=?3', password);
 }
 
 /** Changes what a player is called. */

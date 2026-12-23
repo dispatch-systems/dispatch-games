@@ -223,6 +223,12 @@ test('a password is reset by a link that works once, and signs the player out el
     error: 'no_reset',
   });
 
+  const both = await owner.post(`/api/players/${id}/reset`);
+  const used = [1, 2].map((n) =>
+    new Browser().post(`/api/resets/${String(both.token)}`, { password: `newdrivers${n}` }),
+  );
+  expect((await Promise.all(used)).filter(({ status }) => status === 200)).toHaveLength(1);
+
   const late = await owner.post(`/api/players/${id}/reset`);
   at('2030-01-12T20:00:00Z');
   expect(await phone.get(`/api/resets/${String(late.token)}`)).toMatchObject({ error: 'no_reset' });
@@ -247,11 +253,12 @@ test('a reset link ends when its player changes role or DSP, or goes', async () 
     return { player, address };
   };
   const [raised, moved, gone] = [await linked(), await linked(), await linked()];
-  await owner.post(`/api/players/${raised.player.id}/role`, { role: 'manager' });
+  // Being a player again doesn't bring it back.
+  for (const role of ['manager', 'player'])
+    await owner.post(`/api/players/${raised.player.id}/role`, { role });
   await moved.player.post('/api/move', { code: to.code, invite: to.invite });
   await DB.prepare('DELETE FROM players WHERE id=?').bind(gone.player.id).run();
-  // The next to join may be given the same number.
-  await makePlayer(from.id);
+  expect((await makePlayer(from.id)).id).toBeGreaterThan(gone.player.id);
   for (const { address } of [raised, moved, gone])
     expect(await new Browser().post(address, { password: 'newdrivers' })).toMatchObject({
       error: 'no_reset',

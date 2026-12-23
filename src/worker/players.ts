@@ -125,11 +125,11 @@ export async function resetLink(db: D1Database, player: Player, id: unknown, now
   const token = short(12);
   await db
     .prepare(
-      `INSERT INTO resets (player, token, dsp, role, expires_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (player) DO UPDATE SET token=excluded.token, dsp=excluded.dsp,
-         role=excluded.role, expires_at=excluded.expires_at`,
+      `INSERT INTO resets (player, token, expires_at)
+       SELECT id, ?, ? FROM players WHERE id=? AND dsp=? AND role=?
+       ON CONFLICT (player) DO UPDATE SET token=excluded.token, expires_at=excluded.expires_at`,
     )
-    .bind(mate.id, await digest(token), player.dsp, mate.role, now + RESET_LASTS)
+    .bind(await digest(token), now + RESET_LASTS, mate.id, player.dsp, mate.role)
     .run();
   return { token };
 }

@@ -1,8 +1,9 @@
 -- How many days have had an item, so the least used come next.
 ALTER TABLE lists ADD COLUMN uses INTEGER NOT NULL DEFAULT 0;
 
+-- An id is never given again, here or to a player, so what named one gone names nobody.
 CREATE TABLE dsps (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   -- What its people sign in with, in capitals.
   code TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
@@ -15,7 +16,7 @@ CREATE TABLE dsps (
 ) STRICT;
 
 CREATE TABLE players (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   dsp INTEGER NOT NULL REFERENCES dsps (id) ON DELETE CASCADE,
   -- As it was typed. Two that differ only in capitals are the same.
   username TEXT NOT NULL COLLATE NOCASE,
