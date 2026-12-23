@@ -59,8 +59,8 @@ for, named when it is built. Without one it sends none.
 ## Leaderboards
 
 A player's own DSP sees them as they are. The boards other DSPs see hold verified DSPs alone, and
-each is made at most once a minute, whoever looks. A DSP's own score is the average of its best
-five players.
+each is made at most once a minute, whoever looks, and an all-time one every five. A DSP's own
+score is the average of its best five players.
 
 The platform owner verifies DSPs, hides games and answers reports at `/admin`. `npm run admin`
 prints a link that lets them in once.
