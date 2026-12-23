@@ -274,6 +274,7 @@
 }
 
 .categories-guide > div:last-child .band {
-  padding: 4px;
-  font-size: 15px;
+  padding: 4px 1px;
+  /* On a small phone, as large as the longest fits. */
+  font-size: clamp(10px, 5vw - 4.4px, 15px);
 }

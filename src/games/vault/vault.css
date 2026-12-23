@@ -338,7 +338,8 @@
 }
 
 .vault-guide {
-  --tile: 42px;
+  /* On a small phone, smaller by what its marks need beside it. */
+  --tile: clamp(16px, 24vw - 50px, 42px);
   display: grid;
   grid-template-columns: minmax(0, max-content);
   justify-content: center;

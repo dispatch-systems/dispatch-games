@@ -239,6 +239,11 @@ i {
   gap: 12px;
 }
 
+/* Beside each other where both have room for their names. */
+.panel .pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+}
+
 .field {
   display: grid;
   align-content: start;

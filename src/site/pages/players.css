@@ -40,7 +40,7 @@
   }
 
   .players .list .who {
-    flex: 1 1 40%;
+    flex: 1 1 30%;
   }
 
   .players .list .joined {
