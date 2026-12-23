@@ -13,11 +13,25 @@ async function over(times: number, ask: (i: number) => Promise<{ status: number 
   for (let i = 0; i < times; i++) statuses.add((await ask(i)).status);
   return [...statuses].sort();
 }
+/** Counts `times` over what `asked` costs, as nothing is refused in one minute. */
+async function count(limit: RateLimit, key: string, times: number, asked: string) {
+  for (let i = 0; i < times; i++) await within(limit, key, find(asked)!.cost);
+}
 
-test('two hundred people join from one address in the same minute', async () => {
-  const each = ['GET /api/dsps/NLLG/abc234', 'POST /api/join', 'GET /api/today'];
-  for (let i = 0; i < 200; i++)
-    for (const asked of each) await within(env.ADDRESS, 'a station', find(asked)!.cost);
+test('two hundred people join from one address and begin to play in the same minute', async () => {
+  const count200 = (asked: string, each = 1) => count(env.ADDRESS, 'a station', 200 * each, asked);
+  await count200('GET /api/dsps/NLLG/abc234');
+  // Every other one's first username is taken.
+  await count200('POST /api/join', 1.5);
+  await count200('GET /api/today');
+  await count200('POST /api/games/wordy/guess', 3);
+});
+
+test('a player looks at every leaderboard and plays every game in the same minute', async () => {
+  const mine = (times: number, asked: string) => count(env.PLAYER, 'quick', times, asked);
+  await mine(3, 'GET /api/today');
+  await mine(4 * 7 * 3, 'GET /api/boards/dsp/overall/today');
+  await mine(40, 'POST /api/games/wordy/guess');
 });
 
 test('one address sends a few codes a minute, and all of them so many a day', async () => {
@@ -27,6 +41,8 @@ test('one address sends a few codes a minute, and all of them so many a day', as
   expect(await over(15, ask)).toEqual([200, 429]);
   const sent = mail.length;
   expect(sent).toBeLessThan(15);
+  // Nobody else at the address is kept from anything by it.
+  expect(await browser.get('/api/today')).toMatchObject({ status: 401 });
   await DB.prepare("INSERT INTO codes VALUES ('the.rest@dsp.test', '', 0, 0, ?, 1000)")
     .bind(dayAt(Date.now()))
     .run();
@@ -47,8 +63,6 @@ test('a player who asks for too much is refused, and the others at their address
       asked++;
       return (db[name as keyof D1Database] as () => unknown).bind(db);
     },
-  // Nobody else at the address is kept from anything by it.
-  expect(await browser.get('/api/today')).toMatchObject({ status: 401 });
   });
   const ask = async () => {
     const before = asked;

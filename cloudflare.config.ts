@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => ({
       }),
       PLAYER: bindings.rateLimit({
         namespace: mode === 'dev' ? '7202' : '7102',
-        simple: { limit: 600, period: 60 },
+        simple: { limit: 750, period: 60 },
       }),
     },
   },

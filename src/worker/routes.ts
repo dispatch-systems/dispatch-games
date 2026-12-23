@@ -221,24 +221,24 @@ const COSTS: Record<string, number> = {
   'POST /api/claim/check': 20,
   'POST /api/claim/dispute': 20,
   'GET /api/dsps/:code': 20,
-  'GET /api/dsps/:code/:invite': 20,
+  'GET /api/dsps/:code/:invite': 10,
   'POST /api/email/check': 20,
   'GET /api/resets/:token': 20,
   'POST /api/admin/open': 20,
   // These read everyone at a DSP.
-  'GET /api/today': 20,
-  'GET /api/boards/:who/:game/:period': 10,
-  'GET /api/players': 10,
+  'GET /api/today': 10,
+  'GET /api/boards/:who/:game/:period': 5,
+  'GET /api/players': 5,
   // And these write.
   'POST /api/games/:game/:move': 5,
   'POST /api/move': 10,
   'POST /api/me': 10,
   'POST /api/players/:id/username': 10,
-  'POST /api/players/:id/role': 10,
-  'POST /api/players/:id/remove': 10,
-  'POST /api/players/:id/reset': 10,
-  'POST /api/invite': 10,
-  'POST /api/dsp': 10,
+  'POST /api/players/:id/role': 5,
+  'POST /api/players/:id/remove': 5,
+  'POST /api/players/:id/reset': 5,
+  'POST /api/invite': 5,
+  'POST /api/dsp': 5,
 };
 
 /** The route a method and an address name, with the parts it leaves open. */
