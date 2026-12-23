@@ -10,6 +10,8 @@ const DAY = 86_400_000;
 const LASTS = 400;
 /** How long before a sign-in in use is put off to last that long again. */
 const RENEW = 30 * DAY;
+/** The most browsers a player is signed in with. One more signs out the one longest unused. */
+const MOST = 20;
 
 /** A cookie for a browser to hold for some seconds. */
 export const cookie = (name: string, value: string, seconds: number) =>
@@ -38,14 +40,22 @@ export interface Known {
  * known signs everyone out, so it keeps them out too. */
 export async function signIn(db: D1Database, { id, password }: Known, now: number) {
   const value = token();
-  const { meta } = await db
-    .prepare(
-      `INSERT INTO sessions (token, player, renewed_at)
-       SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
-    )
-    .bind(await digest(value), now, id, password)
-    .run();
-  if (!meta.changes) throw new Fault('wrong_password', 422);
+  const [made] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO sessions (token, player, renewed_at)
+         SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
+      )
+      .bind(await digest(value), now, id, password),
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE token IN (
+           SELECT token FROM sessions WHERE player=? ORDER BY renewed_at DESC LIMIT -1 OFFSET ${MOST}
+         )`,
+      )
+      .bind(id),
+  ]);
+  if (!made!.meta.changes) throw new Fault('wrong_password', 422);
   return kept(value);
 }
 

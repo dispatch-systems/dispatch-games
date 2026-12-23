@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { dayAt } from '../../src/worker/clock.ts';
 import { lineOf, within } from '../../src/worker/limits.ts';
 import { find } from '../../src/worker/routes.ts';
+import { signIn } from '../../src/worker/session.ts';
 import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
 
 /** What `ask` is answered `times` over. A minute may turn meanwhile, and count from nothing again,
@@ -66,4 +67,13 @@ test('of a body that is too long the rest is never read', async () => {
   const answer = await new Browser().fetch('/api/sign-in', { method: 'POST', body });
   expect(answer.status).toBe(413);
   expect(given).toBeLessThan(5);
+});
+
+test('a player stays signed in with their last twenty browsers', async () => {
+  const player = await makePlayer((await makeDsp()).id);
+  const known = { id: player.id, password: '' };
+  for (let i = 1; i < 20; i++) await signIn(DB, known, Date.now() + i);
+  expect((await player.get('/api/today')).status).toBe(200);
+  await signIn(DB, known, Date.now() + 20);
+  expect((await player.get('/api/today')).status).toBe(401);
 });
