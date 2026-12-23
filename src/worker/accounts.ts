@@ -296,7 +296,7 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
 /** Moves a player to the DSP whose invite they have, which may be the one they were removed from:
  * an invite lets anyone in. Their scores go along, and what they earned for the DSP they leave
  * stays in its total. */
-export async function move(db: D1Database, player: Player, sent: Sent) {
+export async function move(db: D1Database, player: Player, sent: Sent, now: number) {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : names.username(sent);
@@ -326,6 +326,7 @@ export async function move(db: D1Database, player: Player, sent: Sent) {
     ]),
   );
   if (!moved!.meta.changes) throw new Fault('owner', 409);
+  if (username !== player.username) await doubt(db, player.id, username, now);
 }
 
 /** Deletes a player and everything of theirs. */

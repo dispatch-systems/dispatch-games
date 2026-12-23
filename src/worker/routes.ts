@@ -118,7 +118,7 @@ const ROUTES: Record<string, Answer> = {
     await signOut(db, request);
     return json({}, { cookies: NO_COOKIES });
   },
-  'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
+  'POST /api/move': signed(({ db, player, sent, now }) => accounts.move(db, player, sent, now)),
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
     const known = await accounts.changePassword(db, player, sent, now);

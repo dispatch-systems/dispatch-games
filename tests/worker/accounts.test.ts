@@ -512,6 +512,16 @@ test('names that would be trouble are refused, and doubtful ones are let through
     ).toBeGreaterThan(400);
 });
 
+test('a doubtful name taken on the way to another DSP is put up for a look too', async () => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const player = await makePlayer(from.id);
+  const link = { code: to.code, invite: to.invite };
+  expect(await player.post('/api/move', { ...link, username: 'glassc0ck' })).toEqual({
+    status: 200,
+  });
+  expect(await count("reports WHERE kind='username' AND player=?", player.id)).toBe(1);
+});
+
 test('each night ends what nobody came back for', async () => {
   const [idle, known] = await Promise.all([makeDsp(), makeDsp({ verified: true })]);
   const gone = await makePlayer(known.id);
