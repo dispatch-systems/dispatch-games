@@ -1,5 +1,5 @@
 /** What the API last answered. */
-interface Last {
+export interface Last {
   /** That, with the changes on their way to it already made. */
   answer?: unknown;
   at: number;
@@ -24,6 +24,10 @@ const notice = () => {
   for (const changed of watching) changed();
 };
 
+/** What was there, where what comes says no more: then nothing that shows it is drawn again. */
+export const same = <Value>(was: Value, now: Value) =>
+  JSON.stringify(was) === JSON.stringify(now) ? was : now;
+
 export const lastAnswer = (path: string): Last | undefined => answers.get(path);
 export const isAsked = (path: string) => !!answers.get(path)?.asking;
 export const changesTo = (path: string) => answers.get(path)?.changes ?? [];
@@ -34,8 +38,10 @@ export function watchAnswers(changed: () => void) {
 }
 
 function set(path: string, changed: Partial<Kept>) {
-  const next = { at: 0, changes: [], ...answers.get(path), ...changed };
-  next.answer = next.changes.reduce((answer, { make }) => make(answer), next.said);
+  const last = answers.get(path);
+  const next = { at: 0, changes: [], ...last, ...changed };
+  const made = next.changes.reduce((answer, { make }) => make(answer), next.said);
+  next.answer = same(last?.answer, made);
   answers.set(path, next);
   notice();
 }

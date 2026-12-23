@@ -306,6 +306,15 @@ test('an older answer about the day never takes the place of a newer', async () 
   expect(theirs()).toBe(1);
 });
 
+test('an answer that says no more than the last draws nothing again', async () => {
+  const site = await openAs(1);
+  const everyone = () => ({ players: [{ id: 1 }] });
+  site.tell('/players', everyone());
+  const last = site.lastAnswer('/players')!.answer;
+  site.tell('/players', everyone());
+  expect(site.lastAnswer('/players')!.answer).toBe(last);
+});
+
 test('signing out is for whoever is shown', async () => {
   const site = await openAs(1);
   const out = failure(site.signOut());

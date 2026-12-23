@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Board, Dsp, Moved, Player, Today } from '../api.ts';
-import { forget, forgetOwn } from './answers.ts';
+import { forget, forgetOwn, same } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { forgetSignIn, isSignedIn, keep, recall } from './kept.ts';
 import { go } from './route.tsx';
@@ -35,7 +35,7 @@ const boardOf = (today?: Today): Board | undefined => today && Object.values(tod
 
 function set(next: Session) {
   const [last, me] = [session, shown()];
-  session = next;
+  session = same(last, next);
   if (whose(shown()) !== whose(me)) forgetOwn();
   if (next.is === 'player') {
     if (last.is === 'player' && boardOf(last.today)?.day !== boardOf(next.today)?.day)
