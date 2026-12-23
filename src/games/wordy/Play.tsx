@@ -4,12 +4,9 @@ import type { Playing } from '../screens.ts';
 import { useEnd } from '../shared/useEnd.ts';
 import { KEYS, letterMarks, typing } from './board.ts';
 import { Cell, said, Sign } from './Cell.tsx';
-import guesses from './guesses.txt?raw';
 import { LETTERS } from './rules.ts';
 import type { WordyBoard } from './server.ts';
-
-/** Whether a guess may be `word`, so one that isn't is never sent. Each is a line of its own. */
-const isGuess = (word: string) => guesses.includes(`${word}\n`);
+import { isGuess } from './words.ts';
 
 export function Play({ board, send, finish, contrast, covered }: Playing<WordyBoard>) {
   // Letters are typed for one guess, and gone with it.

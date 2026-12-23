@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { letterMarks, typing } from '../../src/games/wordy/board.ts';
 import { marks, type Mark } from '../../src/games/wordy/rules.ts';
 import { wordy, type WordyBoard } from '../../src/games/wordy/server.ts';
+import { has } from '../../src/games/wordy/words.ts';
+import { shorten } from '../../tooling/words.ts';
 import { Played } from './day.ts';
 
 const SHORT: Record<string, Mark> = { '2': 'right', '1': 'elsewhere', '0': 'absent' };
@@ -70,4 +73,17 @@ test('typing fills five letters and no more, and takes the last one back', () =>
   expect(['C', 'r', '1', 'a', 'Shift', 'n', 'e', 's'].reduce(typing, '')).toBe('crane');
   expect(typing('crane', 'Backspace')).toBe('cran');
   expect(typing('', 'Backspace')).toBe('');
+});
+
+test('the list is built shorter and has the same words', () => {
+  const list = readFileSync('src/games/wordy/guesses.txt', 'utf8');
+  const short = shorten(list);
+  const words = list.trim().split('\n');
+  const ends = short.trim().split('\n');
+  expect(ends.reduce((sum, { length }) => sum + (length - 2) / 3, 0)).toBe(words.length);
+  for (const word of words.filter((_, i) => i % 20 === 0))
+    for (const each of [word, [...word].reverse().join('')]) {
+      expect(has(list, each)).toBe(words.includes(each));
+      expect(has(short, each)).toBe(words.includes(each));
+    }
 });
