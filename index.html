@@ -16,6 +16,18 @@
       crossorigin
     />
     <title>Dispatch Games</title>
+    <script>
+      // Without one of its scripts or its style the page is blank or bare. It is loaded again, each
+      // time later. What is loaded once it is up has `part.ts`.
+      const missed = ({ target }) => {
+        const isNeeded = target.tagName === 'SCRIPT' || target.rel === 'stylesheet';
+        if (!isNeeded || document.querySelector('#root > *')) return;
+        const times = history.state?.times ?? 0;
+        history.replaceState({ times: times + 1 }, '');
+        setTimeout(() => location.reload(), 1000 * 2 ** times);
+      };
+      addEventListener('error', missed, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

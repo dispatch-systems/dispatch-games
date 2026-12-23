@@ -1,4 +1,5 @@
-import type { Plugin } from 'vite';
+import { createHash } from 'node:crypto';
+import type { Plugin, Rolldown } from 'vite';
 
 /** How a site is built: which one it is, and who may show it in a frame. */
 export interface Site {
@@ -15,11 +16,13 @@ const DASHBOARDS = 'https://*.dspdispatch.com';
 const MOST = 100;
 
 /** The rules every file is served with, as Cloudflare reads them from `_headers`: `named` are the
- * files with a name made from what is in them. The API's answers are the Worker's own. */
-export function headers({ test, embeddedBy = DASHBOARDS }: Site, named: string[]) {
+ * files with a name made from what is in them, and `page` is the page, which has a script written in
+ * it. The API's answers are the Worker's own. */
+export function headers({ test, embeddedBy = DASHBOARDS }: Site, named: string[], page: string) {
+  const written = /<script>(.+?)<\/script>/s.exec(page)![1]!;
   const policy = [
     "default-src 'none'",
-    "script-src 'self'",
+    `script-src 'self' 'sha256-${createHash('sha256').update(written).digest('base64')}'`,
     "style-src 'self'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
@@ -62,7 +65,9 @@ export function headersFile(site: Site): Plugin {
       order: 'post',
       handler(_, bundle) {
         const named = Object.keys(bundle).filter((file) => file.startsWith('assets/'));
-        this.emitFile({ type: 'asset', fileName: '_headers', source: headers(site, named) });
+        const page = bundle['index.html'] as Rolldown.OutputAsset;
+        const source = headers(site, named, String(page.source));
+        this.emitFile({ type: 'asset', fileName: '_headers', source });
       },
     },
   };
