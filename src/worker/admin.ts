@@ -121,13 +121,13 @@ type DspRow = Omit<AdminDsp, 'verified' | 'waiting' | 'wanted'> & {
 };
 type ReportRow = Omit<Report, 'dsp'> & { dsp: number; code: string; name: string };
 
-/** Writes down what was done. The boards are made again, for what it changes on them. */
-const noted = (db: D1Database, action: string, subject: string, now: number) => [
+/** Writes down what was done. */
+const noted = (db: D1Database, action: string, subject: string, now: number) =>
   db
     .prepare('INSERT INTO admin_log (action, subject, created_at) VALUES (?, ?, ?)')
-    .bind(action, subject, now),
-  db.prepare('DELETE FROM boards'),
-];
+    .bind(action, subject, now);
+/** Has the boards made again, for what changes on them. */
+const ended = (db: D1Database) => db.prepare('DELETE FROM boards');
 
 /** What a DSP was called, or asked to be, where the platform owner read it. Its owner may have
  * changed that since, and an answer is to what was read alone. */
@@ -148,7 +148,7 @@ export async function verify(db: D1Database, id: unknown, sent: Sent, now: numbe
     .bind(Number(verified), verified ? null : now, dsp.id, ...called(sent))
     .run();
   if (!meta.changes) throw new Fault('changed', 409);
-  await db.batch(noted(db, verified ? 'verify' : 'unverify', dsp.code, now));
+  await db.batch([noted(db, verified ? 'verify' : 'unverify', dsp.code, now), ended(db)]);
 }
 
 /** Lets a verified DSP be called what it asked to be, or not. */
@@ -164,7 +164,8 @@ export async function answerWanted(db: D1Database, id: unknown, sent: Sent, now:
       .run(),
   );
   if (!meta.changes) throw new Fault('changed', 409);
-  await db.batch(noted(db, approved ? 'approve' : 'refuse', dsp.code, now));
+  const note = noted(db, approved ? 'approve' : 'refuse', dsp.code, now);
+  await db.batch(approved ? [note, ended(db)] : [note]);
 }
 
 /** Gives a DSP another short code, as when its own is someone else's. */
@@ -174,7 +175,8 @@ export async function recode(db: D1Database, id: unknown, sent: Sent, now: numbe
   await coded(
     db.batch([
       db.prepare('UPDATE dsps SET code=? WHERE id=?').bind(code, dsp.id),
-      ...noted(db, 'code', `${dsp.code} ${code}`, now),
+      noted(db, 'code', `${dsp.code} ${code}`, now),
+      ended(db),
     ]),
   );
 }
@@ -188,7 +190,8 @@ export async function show(db: D1Database, game: string, { shown }: Sent, now: n
       : 'INSERT INTO hidden (game) VALUES (?) ON CONFLICT DO NOTHING';
   await db.batch([
     db.prepare(write).bind(game),
-    ...noted(db, shown === true ? 'show' : 'hide', game, now),
+    noted(db, shown === true ? 'show' : 'hide', game, now),
+    ended(db),
   ]);
 }
 
@@ -221,7 +224,8 @@ export async function settle(db: D1Database, id: unknown, { remove }: Sent, now:
        WHERE player=?1 AND game=?2`,
     ),
     end,
-    ...noted(db, 'remove scores', `${player} ${game}`, now),
+    noted(db, 'remove scores', `${player} ${game}`, now),
+    ended(db),
   ]);
 }
 
@@ -230,14 +234,15 @@ export async function rename(db: D1Database, id: unknown, sent: Sent, now: numbe
   await renamePlayer(db, await ownerOver(db, id), id, sent, now);
   await db.batch([
     db.prepare("DELETE FROM reports WHERE kind='username' AND player=?").bind(Number(id)),
-    ...noted(db, 'username', String(id), now),
+    noted(db, 'username', String(id), now),
+    ended(db),
   ]);
 }
 
 /** Makes a link for a player to set a new password with, whoever they are. */
 export async function reset(db: D1Database, id: unknown, now: number) {
   const link = await resetLink(db, await ownerOver(db, id), id, now);
-  await db.batch(noted(db, 'reset', String(id), now));
+  await noted(db, 'reset', String(id), now).run();
   return link;
 }
 
