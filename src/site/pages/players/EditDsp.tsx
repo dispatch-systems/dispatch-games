@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import type { Players } from '../../../api.ts';
+import { tell } from '../../answers.ts';
+import { many } from '../../say.ts';
+import { askAs, change, deleteWith, useToday } from '../../session.ts';
+import { DspFields, Field, Form } from '../../ui/Form.tsx';
+import { Sheet } from '../../ui/Sheet.tsx';
+
+/** Changes what the DSP is called, or deletes it. */
+export function EditDsp({ everyone, close }: { everyone: Players; close: () => void }) {
+  const { me } = useToday();
+  const [deleting, setDeleting] = useState(false);
+  if (deleting)
+    return (
+      <Sheet title={`Delete ${me.dsp.name}?`} close={close}>
+        <p className="dim">
+          {many(everyone.players.length, 'player')} and all their scores go with it.
+        </p>
+        <Form action="Delete DSP" danger send={(said) => deleteWith('/dsp/delete', said)}>
+          <Field label="Password" name="password" type="password" autoComplete="current-password" />
+        </Form>
+      </Sheet>
+    );
+  return (
+    <Sheet title="Edit DSP" close={close}>
+      <Form
+        action="Save"
+        send={async ({ name = '', code = '', station = '' }) => {
+          const { waiting } = await askAs<{ waiting: boolean }>('/dsp', { name, code, station });
+          const called = {
+            name: name.trim(),
+            code: code.trim().toUpperCase(),
+            station: station.trim().toUpperCase(),
+          };
+          if (!waiting) change({ dsp: { ...me.dsp, ...called } });
+          tell('/players', { ...everyone, wanted: waiting ? called : null });
+          close();
+        }}
+      >
+        <DspFields dsp={everyone.wanted ?? me.dsp} />
+      </Form>
+      <button type="button" className="link danger" onClick={() => setDeleting(true)}>
+        Delete DSP
+      </button>
+    </Sheet>
+  );
+}

@@ -1,20 +1,21 @@
-import { useSyncExternalStore, type ComponentProps, type MouseEvent } from 'react';
+import { startTransition, useEffect, useState, type ComponentProps, type MouseEvent } from 'react';
 
-const watching = new Set<() => void>();
-function watch(changed: () => void) {
-  watching.add(changed);
-  addEventListener('popstate', changed);
-  return () => {
-    watching.delete(changed);
-    removeEventListener('popstate', changed);
-  };
+const moved = new EventTarget();
+
+/** The page's address, as its parts. The page before stays up until the next is loaded. */
+export function usePath() {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const change = () => startTransition(() => setPath(location.pathname));
+    addEventListener('popstate', change);
+    moved.addEventListener('moved', change);
+    return () => {
+      removeEventListener('popstate', change);
+      moved.removeEventListener('moved', change);
+    };
+  }, []);
+  return path.split('/').filter(Boolean);
 }
-
-/** The page's address, as its parts. */
-export const usePath = () =>
-  useSyncExternalStore(watch, () => location.pathname)
-    .split('/')
-    .filter(Boolean);
 
 /** Goes to another page of the site, `instead` of this one where Back shouldn't come here. */
 export function go(to: string, { instead = false } = {}) {
@@ -22,7 +23,7 @@ export function go(to: string, { instead = false } = {}) {
   if (instead) history.replaceState(null, '', to);
   else history.pushState(null, '', to);
   scrollTo(0, 0);
-  for (const changed of watching) changed();
+  moved.dispatchEvent(new Event('moved'));
 }
 
 /** A link to another page of the site. */
@@ -34,4 +35,10 @@ export function Link({ to, ...rest }: { to: string } & ComponentProps<'a'>) {
     go(to);
   };
   return <a {...rest} href={to} onClick={follow} />;
+}
+
+/** In place of a page that isn't for whoever is here. */
+export function Elsewhere({ to }: { to: string }) {
+  useEffect(() => go(to, { instead: true }), [to]);
+  return null;
 }

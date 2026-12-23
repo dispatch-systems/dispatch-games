@@ -29,7 +29,7 @@ export async function open(db: D1Database, sent: Sent, now: number) {
       )
       .bind(await digest(value), now + LASTS),
   ]);
-  if (!opened!.meta.changes) throw new Fault('signed_out', 401);
+  if (!opened!.meta.changes) throw new Fault('not_admin', 401);
   return cookie(COOKIE, value, LASTS / 1000);
 }
 
@@ -39,7 +39,7 @@ export async function only(db: D1Database, request: Request, now: number) {
     .prepare("SELECT 1 FROM admins WHERE token=? AND kind='session' AND expires_at>?")
     .bind(await digest(held(request, COOKIE) ?? ''), now)
     .first();
-  if (!row) throw new Fault('signed_out', 401);
+  if (!row) throw new Fault('not_admin', 401);
 }
 
 /** A DSP as its owner has it, for what the platform owner does as they would. */

@@ -3,36 +3,17 @@ import worker from '../../src/worker/index.ts';
 import type { Board, Player, Row } from '../../src/api.ts';
 import { signIn } from '../../src/worker/session.ts';
 
+import { LISTS } from '../lists.ts';
+
 const ORIGIN = 'https://games.test';
 export const { DB } = env;
 
-/** Lists long enough for a few weeks of days. The answers here are nobody's. */
 export async function fillLists() {
-  const items = [
-    ...['crane', 'slate', 'moist', 'llama', 'hello', 'nacre', 'eerie', 'pride', 'vigor', 'plumb']
-      .concat(['jazzy', 'fjord', 'waltz', 'quick', 'nymph', 'glyph', 'boxer', 'vodka', 'zebra'])
-      .map((word) => ['wordy', word, word]),
-    ...Array.from({ length: 125 }, (_, i) => {
-      const hex = [i % 5, Math.floor(i / 5) % 5, Math.floor(i / 25)].map((n) =>
-        (n * 60).toString(16).padStart(2, '0'),
-      );
-      return ['huey', hex.join('').toUpperCase(), i % 3 ? `Shade ${i}` : `Red ${i}`];
-    }),
-    ...Array.from({ length: 20 }, (_, i) => {
-      const words = (group: string) => [1, 2, 3, 4].map((n) => `${group}${n} ${i}`);
-      const groups = ['A', 'B', 'C', 'D'].map((title) => ({ title, words: words(title) }));
-      return ['categories', String(i), JSON.stringify(groups)];
-    }),
-    ...Array.from({ length: 60 }, (_, i) => {
-      const line = `City ${i}|Ohio|${35 + (i % 10)}|${-85 - Math.floor(i / 10)}|`;
-      return ['pin_city', `City ${i}`, line];
-    }),
-  ];
   await DB.prepare(
     `INSERT INTO lists (game, item, data)
      SELECT value->>0, value->>1, value->>2 FROM json_each(?)`,
   )
-    .bind(JSON.stringify(items))
+    .bind(JSON.stringify(LISTS))
     .run();
 }
 

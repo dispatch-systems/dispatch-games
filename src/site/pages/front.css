@@ -24,6 +24,10 @@
 
 .front-name {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
   padding: 54px max(48px, calc((100% - 1500px) / 2));
   border-radius: 44px 44px 0 0;
   background: var(--bg);
@@ -33,6 +37,32 @@
   font-size: 104px;
   line-height: 0.9;
   letter-spacing: -0.055em;
+}
+
+.front-name div {
+  display: flex;
+  gap: 14px;
+}
+
+.front-name .btn {
+  min-height: 70px;
+  padding: 0 38px;
+  border-radius: 36px;
+  font-size: 21px;
+}
+
+@media (max-width: 1300px) {
+  .front-name h1 {
+    font-size: 76px;
+  }
+
+  .front-name div {
+    flex-direction: column;
+  }
+
+  .front-name .btn {
+    min-height: 60px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -50,11 +80,21 @@
   }
 
   .front-name {
-    padding: 34px 24px 40px;
+    display: grid;
+    justify-content: stretch;
+    padding: 34px 24px 30px;
     border-radius: 32px 32px 0 0;
   }
 
   .front-name h1 {
     font-size: 54px;
+  }
+
+  .front-name div {
+    gap: 10px;
+  }
+
+  .front-name .btn {
+    font-size: 18px;
   }
 }

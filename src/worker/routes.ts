@@ -88,6 +88,7 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
   'POST /api/join': signing(({ db, sent, now }) => accounts.join(db, sent, now)),
   'POST /api/claim': signing(({ db, sent, now }) => accounts.claim(db, sent, now)),
+  'POST /api/claim/check': anyone(({ db, sent }) => accounts.checkDsp(db, sent)),
   'POST /api/claim/dispute': anyone(({ db, sent, now }) => accounts.dispute(db, sent, now)),
   'GET /api/dsps/:code': anyone(async ({ db, params }) => {
     const { code, name, station } = await accounts.dspByCode(db, params.code);

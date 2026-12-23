@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Dsp, Moved, Player, Today } from '../api.ts';
+import { forget } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { keep, recall } from './kept.ts';
 
@@ -17,7 +18,11 @@ let session: Session = { is: 'unknown' };
 let loaded = 0;
 const watching = new Set<() => void>();
 
+/** Whose answers these are: another account's or DSP's are not to be shown. */
+const whose = (of: Session) => of.is === 'player' && `${of.today.me.id} ${of.today.me.dsp.id}`;
+
 function set(next: Session) {
+  if (whose(next) !== whose(session)) forget();
   session = next;
   // Shown at once the next time the site is opened, while the API is asked.
   if (next.is === 'player') {
@@ -89,6 +94,7 @@ export function take(game: string, { board, team }: Moved) {
   if (session.is !== 'player') return;
   const { today } = session;
   const games = { ...today.games, [game]: board };
+  if (team) forget('/boards');
   set({ is: 'player', today: { ...today, games, team: team ?? today.team } });
 }
 
@@ -98,8 +104,17 @@ export function change(me: Partial<Player>) {
     set({ is: 'player', today: { ...session.today, me: { ...session.today.me, ...me } } });
 }
 
-/** Nobody is signed in any more. */
-export const end = () => set({ is: 'nobody' });
+/** Signs out here. */
+export async function signOut() {
+  await ask('/sign-out', {});
+  set({ is: 'nobody' });
+}
+
+/** Deletes something and the account with it, where the API says it was right to. */
+export async function deleteWith(path: string, sent: object) {
+  await askAs(path, sent);
+  set({ is: 'nobody' });
+}
 
 /** Reads the day again when it turns, and when someone comes back to it after a while. */
 export function keepUp() {

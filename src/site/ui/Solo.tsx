@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from '../route.tsx';
 import './solo.css';
 
-/** A page with one thing to do. `back` is the page before it, or what goes a step back. */
+/** A page with one thing to do. `back` is the page before it, or goes to the step before. */
 export function Solo({ back, children }: { back?: string | (() => void); children: ReactNode }) {
   const label = (
     <>
@@ -13,7 +13,7 @@ export function Solo({ back, children }: { back?: string | (() => void); childre
   );
   return (
     <main className="solo">
-      <div className="card">
+      <div>
         {typeof back === 'string' && (
           <Link className="prev" to={back}>
             {label}

@@ -1,0 +1,44 @@
+.app > .players {
+  max-width: 1100px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.players > h2 {
+  margin: 36px 0 8px;
+}
+
+@media (max-width: 720px) {
+  .top .acts {
+    width: 100%;
+  }
+
+  .top .btn {
+    flex: 1;
+    padding: 0 12px;
+  }
+
+  .players .list .who {
+    flex: 1 1 40%;
+  }
+
+  .players .list .joined {
+    order: 4;
+    flex: 1 0 100%;
+    margin-top: -4px;
+  }
+}

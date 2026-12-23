@@ -1,0 +1,53 @@
+import { ask } from '../ask.ts';
+import { useAsked } from '../asked.ts';
+import { go, Link } from '../route.tsx';
+import { load } from '../session.ts';
+import { Field, Form } from '../ui/Form.tsx';
+import { DspChip, Solo } from '../ui/Solo.tsx';
+import { Unreachable } from '../ui/Unreachable.tsx';
+
+/** Where a reset link leads: a new password, for whoever a manager made it for. */
+export function Reset({ token }: { token: string }) {
+  const path = `/resets/${encodeURIComponent(token)}`;
+  const { answer, failed, again } = useAsked<{ username: string; code: string; name: string }>(
+    path,
+    60_000,
+  );
+  if (!answer) {
+    if (failed === 'unreachable') return <Unreachable again={again} />;
+    return failed ? <Ended /> : null;
+  }
+  return (
+    <Solo>
+      <DspChip dsp={answer} big />
+      <h1>New password</h1>
+      <Form
+        action="Save"
+        send={async ({ password }) => {
+          await ask(path, { password });
+          await load();
+          go('/', { instead: true });
+        }}
+      >
+        <Field
+          label="Username"
+          name="username"
+          value={answer.username}
+          readOnly
+          autoComplete="username"
+        />
+        <Field label="Password" name="password" type="password" autoComplete="new-password" />
+      </Form>
+    </Solo>
+  );
+}
+
+const Ended = () => (
+  <Solo>
+    <h1>This link has ended</h1>
+    <p className="dim">Ask a manager at your DSP for a new one.</p>
+    <Link className="btn" to="/">
+      OK
+    </Link>
+  </Solo>
+);

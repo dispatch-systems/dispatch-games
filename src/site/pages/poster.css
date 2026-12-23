@@ -1,0 +1,79 @@
+.poster {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 20px;
+  min-height: 100dvh;
+  padding: 28px;
+  background: light-dark(#ffc63d, #5137ac);
+}
+
+.poster .btn.second {
+  background: var(--bg);
+  box-shadow: none;
+}
+
+.paper {
+  display: grid;
+  align-content: space-evenly;
+  justify-items: center;
+  width: min(100%, 720px);
+  aspect-ratio: 8.5 / 11;
+  padding: 5%;
+  background: #fff;
+  color: #15151d;
+  text-align: center;
+  container-type: inline-size;
+}
+
+.paper h1 {
+  font-size: 7cqw;
+}
+
+.paper h2 {
+  font-size: 9cqw;
+  letter-spacing: -0.03em;
+}
+
+.paper .qr {
+  width: 60%;
+  padding: 0;
+  border-radius: 0;
+}
+
+.paper div {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2cqw;
+  width: 100%;
+}
+
+.paper div img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 0;
+  }
+
+  .poster {
+    display: block;
+    padding: 0;
+  }
+
+  .poster .acts {
+    display: none;
+  }
+
+  .paper {
+    width: 100vw;
+    height: 100vh;
+    aspect-ratio: auto;
+    print-color-adjust: exact;
+  }
+}

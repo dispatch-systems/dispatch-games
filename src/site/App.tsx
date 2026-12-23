@@ -1,0 +1,64 @@
+import { lazy, useEffect, type ComponentType } from 'react';
+import { addressOf, GAMES } from '../games/index.ts';
+import { Boards } from './pages/Boards.tsx';
+import { Front } from './pages/Front.tsx';
+import { Home } from './pages/Home.tsx';
+import { Join } from './pages/Join.tsx';
+import { Removed } from './pages/Removed.tsx';
+import { Reset } from './pages/Reset.tsx';
+import { SignIn } from './pages/SignIn.tsx';
+import { Forgot } from './pages/Forgot.tsx';
+import { Elsewhere, usePath } from './route.tsx';
+import { load, useSession } from './session.ts';
+import { Unreachable } from './ui/Unreachable.tsx';
+
+/** Pages that few open first, each loaded on its own once the first is up. */
+const LATER = {
+  players: () => import('./pages/Players.tsx'),
+  profile: () => import('./pages/Profile.tsx'),
+  poster: () => import('./pages/Poster.tsx'),
+  claim: () => import('./pages/Claim.tsx'),
+};
+const Admin = lazy(() => import('./admin/Admin.tsx'));
+const Claim = lazy(LATER.claim);
+
+/** The pages of whoever is signed in, by their addresses. */
+const PAGES: Record<string, ComponentType> = {
+  '': Home,
+  leaderboards: Boards,
+  players: lazy(LATER.players),
+  profile: lazy(LATER.profile),
+  poster: lazy(LATER.poster),
+};
+
+/** The page of an address, for whoever is here. */
+export function App() {
+  const session = useSession();
+  const [first = '', second] = usePath();
+  useEffect(() => {
+    // So that going to one shows it at once.
+    const timer = setTimeout(() => Object.values(LATER).forEach((get) => void get()), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (first === 'admin') return <Admin />;
+  if (first === 'claim') return <Claim />;
+  if (first === 'r' && second) return <Reset key={second} token={second} />;
+  if (second) return <Join key={second} code={first} invite={second} />;
+  if (session.is === 'unknown') return session.failed && <Unreachable again={again} />;
+  if (session.is === 'removed') return <Removed me={session.me} />;
+  if (session.is === 'nobody') {
+    if (!first) return <Front />;
+    if (first === 'forgot') return <Forgot />;
+    // Any other address is a DSP's, or a page to come to once signed in.
+    const own =
+      first === 'sign-in' ||
+      first in PAGES ||
+      GAMES.some((game) => addressOf(game) === `/${first}`);
+    return <SignIn key={first} code={own ? undefined : first} />;
+  }
+  const Page = PAGES[first];
+  return Page ? <Page /> : <Elsewhere to="/" />;
+}
+
+const again = () => void load().catch(() => undefined);

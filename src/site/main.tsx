@@ -1,10 +1,15 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Front } from './Front.tsx';
+import { App } from './App.tsx';
+import { begin, keepUp } from './session.ts';
 import './styles.css';
 
+begin();
+keepUp();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Front />
+    <Suspense>
+      <App />
+    </Suspense>
   </StrictMode>,
 );

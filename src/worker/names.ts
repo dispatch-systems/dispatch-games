@@ -15,7 +15,15 @@ const TAKEN = new Set([
   'api',
   'assets',
   'claim',
+  'forgot',
+  'games',
+  'help',
   'join',
+  'leaderboards',
+  'players',
+  'poster',
+  'privacy',
+  'profile',
   'r',
   'signin',
   ...Object.keys(DAILY),
@@ -53,7 +61,7 @@ export const personName = (from: Said, name: 'first' | 'last') =>
 export function password(from: Said, name = 'password') {
   const value = from[name];
   if (typeof value !== 'string' || value.length < 8 || value.length > 100)
-    throw new Fault('invalid_password', 422);
+    throw new Fault(`invalid_${name}`, 422);
   return value;
 }
 
