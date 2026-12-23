@@ -9,13 +9,12 @@ import type { HueyBoard } from './server.ts';
 
 export function Play({ board, send, finish }: Playing<HueyBoard>) {
   const { rounds, name } = board;
-  const { busy, last, reveal, next } = useRounds<HueyBoard>({ board, send, finish });
-  const round = rounds.length + (last ? 0 : 1);
+  const { at, last, busy, guess, next } = useRounds<HueyBoard>({ board, send, finish });
   return (
     <div className="huey">
       <div>
         <Progress
-          round={round}
+          round={at + 1}
           points={sum(rounds.map(({ points }) => points))}
           fills={rounds.map(({ target }) => `#${target}`)}
         />
@@ -37,11 +36,16 @@ export function Play({ board, send, finish }: Playing<HueyBoard>) {
             <button type="button" className="btn" onClick={next}>
               {rounds.length === ROUNDS ? 'See results' : 'Next color'}
             </button>
-            <ReportColor board={board} send={send} round={rounds.length - 1} />
+            <ReportColor board={board} send={send} round={at} />
           </div>
         ) : (
           name && (
-            <Picker key={round} name={name} busy={busy} reveal={(hex) => void reveal({ hex })} />
+            <Picker
+              key={at}
+              name={name}
+              busy={busy}
+              reveal={(hex) => void guess('guess', { hex })}
+            />
           )
         )}
       </div>

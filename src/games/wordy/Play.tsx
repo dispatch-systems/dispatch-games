@@ -1,6 +1,7 @@
 import { Delete } from 'lucide-react';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
+import { useEnd } from '../shared/useEnd.ts';
 import { KEYS, letterMarks, typing } from './board.ts';
 import { Cell, said, Sign } from './Cell.tsx';
 import guesses from './guesses.txt?raw';
@@ -11,30 +12,29 @@ import type { WordyBoard } from './server.ts';
 const WORDS = new Set(guesses.trim().split('\n'));
 
 export function Play({ board, send, finish, contrast, covered }: Playing<WordyBoard>) {
-  const [typed, setTyped] = useState('');
+  // Letters are typed for one guess, and gone with it.
+  const [{ turn, letters }, setTyped] = useState({ turn: 0, letters: '' });
+  const typed = turn === board.turn ? letters : '';
   // Counted, so that the row shakes again.
   const [refused, setRefused] = useState({ times: 0, isWord: true });
   const [sending, setSending] = useState(false);
-  /** The row whose marks are being turned over. */
-  const [fresh, setFresh] = useState<number>();
-  const lastCell = useRef<HTMLSpanElement>(null);
+  /** The rows from here on are guessed on this page, and turn their marks over. */
+  const [first] = useState(board.guesses.length);
+  const last = useRef<HTMLDivElement>(null);
   const over = !!board.result;
 
   async function press(key: string) {
     if (over || sending) return;
     if (key !== 'Enter') {
-      setTyped(typing(typed, key));
+      setTyped({ turn: board.turn, letters: typing(typed, key) });
       return setRefused({ times: 0, isWord: true });
     }
     const isWord = typed.length < LETTERS || WORDS.has(typed);
     if (typed.length < LETTERS || !isWord)
       return setRefused(({ times }) => ({ times: times + 1, isWord }));
     setSending(true);
-    const next = await send('guess', { word: typed }).catch(() => undefined);
+    await send('guess', { word: typed }).catch(() => undefined);
     setSending(false);
-    if (!next) return;
-    setTyped('');
-    setFresh(next.guesses.length - 1);
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -54,18 +54,8 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
     return () => removeEventListener('keydown', key);
   }, []);
 
-  // The day is over once its last row has turned over. Without motion there is nothing to wait
-  // for.
-  const end = useEffectEvent(finish);
-  useLayoutEffect(() => {
-    if (!over) return;
-    let here = true;
-    const turning = lastCell.current?.getAnimations() ?? [];
-    void Promise.allSettled(turning.map(({ finished }) => finished)).then(() => here && end());
-    return () => {
-      here = false;
-    };
-  }, [over, fresh]);
+  // The day is over once its last row has turned over.
+  useEnd(over, last, finish);
 
   const known = letterMarks(board.guesses);
   // The keys tell nothing the last row hasn't yet.
@@ -83,18 +73,18 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
           const looks = [
             'row',
             open && refused.times > 0 && 'refused',
-            row === fresh && 'fresh',
-            row === fresh && board.outcome === 'solved' && 'solved',
+            guess && row >= first && 'fresh',
+            over && board.outcome === 'solved' && 'solved',
           ];
           return (
             <div
               key={open ? `open ${refused.times}` : row}
+              ref={row === board.guesses.length - 1 ? last : undefined}
               className={looks.filter(Boolean).join(' ')}
             >
               {Array.from({ length: LETTERS }, (_, at) => (
                 <Cell
                   key={at}
-                  ref={row === fresh && at === LETTERS - 1 ? lastCell : undefined}
                   letter={word[at]}
                   mark={guess?.marks[at]}
                   best={known.get(word[at] ?? '')}

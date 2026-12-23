@@ -13,6 +13,10 @@
   --soft: light-dark(#efeaff, #342d4b);
 }
 
+.sheet:focus-visible {
+  outline: 0;
+}
+
 .sheet[open] {
   animation: rise 0.18s ease-out;
 }

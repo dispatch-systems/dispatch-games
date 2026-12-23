@@ -1,25 +1,28 @@
 import { Share2 } from 'lucide-react';
 import type { Board } from '../../api.ts';
-import { addressOf, type Game } from '../../games/index.ts';
-import { nextOf } from '../pages/Home.tsx';
-import { Link } from '../route.tsx';
+import type { Game } from '../../games/index.ts';
 import { many, nth } from '../say.ts';
 import { useToday } from '../session.ts';
 
-/** What a day came to, and the next game. */
+/** What a day came to. */
 export function Result({ game, board, share }: { game: Game; board: Board; share: () => void }) {
-  const today = useToday();
-  const { dsp } = today.me;
-  const { share: points, rank, places } = board.result!;
-  const next = nextOf(today);
+  const { dsp } = useToday().me;
+  const { share: score, points, rank, places } = board.result!;
   const place = (at: number | null | undefined) => (at ? nth(at) : '–');
   const outside = (at: number | undefined) => (dsp.verified ? place(at) : 'Not verified');
   return (
     <section className="result" aria-label={`${game.name} result`}>
       <p>
-        <b>{points}</b> out of 100
+        <b>{score}</b> out of 100
       </p>
       <dl className="facts-list">
+        {/* What the game itself counts, where that isn't out of 100. */}
+        {points !== score && (
+          <div>
+            <dt>Points</dt>
+            <dd>{points}</dd>
+          </div>
+        )}
         <div>
           <dt>Streak</dt>
           <dd>{many(board.record.streak, 'day')}</dd>
@@ -37,10 +40,7 @@ export function Result({ game, board, share }: { game: Game; board: Board; share
           <dd>{outside(places?.all)}</dd>
         </div>
       </dl>
-      <Link className="btn" to={next ? addressOf(next) : '/'}>
-        {next ? `Next: ${next.name}` : 'Games'}
-      </Link>
-      <button type="button" className="btn second" onClick={share}>
+      <button type="button" className="btn" onClick={share}>
         <Share2 size={18} />
         Share
       </button>

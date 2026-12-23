@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
 
 /** A day of rounds the server scores: a guess is sent, and how it did is shown until the player
@@ -8,18 +8,32 @@ export function useRounds<Shown extends { rounds: unknown[] }>({
   send,
   finish,
 }: Pick<Playing<Shown>, 'board' | 'send' | 'finish'>) {
-  const [state, setState] = useState<'guessing' | 'sending' | 'shown'>('guessing');
+  const { rounds } = board;
+  /** How many rounds the player has gone on from. */
+  const [seen, setSeen] = useState(rounds.length);
+  const [busy, setBusy] = useState(false);
+  /** Whether they went on before the answer came. */
+  const hurried = useRef(false);
+  const goOn = (from: typeof board) => (from.result ? finish() : setSeen(from.rounds.length));
+  /** The round just played, while it is shown. */
+  const last = (rounds.length > seen ? rounds.at(-1) : undefined) as
+    Shown['rounds'][number] | undefined;
   return {
-    busy: state === 'sending',
-    /** The round just played, while it is shown. */
-    last: (state === 'shown' ? board.rounds.at(-1) : undefined) as
-      Shown['rounds'][number] | undefined,
-    reveal: async (guess: object) => {
-      if (state !== 'guessing') return;
-      setState('sending');
-      const next = await send('guess', guess).catch(() => undefined);
-      setState(next ? 'shown' : 'guessing');
+    /** The place among the day's of the round on the page. */
+    at: rounds.length - (last ? 1 : 0),
+    last,
+    busy,
+    guess: async (move: string, said: object) => {
+      if (busy || last) return;
+      hurried.current = false;
+      setBusy(true);
+      const after = await send(move, said).catch(() => undefined);
+      setBusy(false);
+      if (after && hurried.current) goOn(after);
     },
-    next: () => (board.result ? finish() : setState('guessing')),
+    next: () => {
+      if (busy) hurried.current = true;
+      else goOn(board);
+    },
   };
 }

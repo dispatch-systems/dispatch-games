@@ -8,6 +8,7 @@ import {
   type Line,
   type Point,
 } from '../../src/games/slice/cut.ts';
+import { across, lengthOf, pieces } from '../../src/games/slice/pieces.ts';
 import { slice, type SliceBoard } from '../../src/games/slice/server.ts';
 import { SEED, shapes } from '../../src/games/slice/shapes.ts';
 import worked from './slice-cuts.json' with { type: 'json' };
@@ -119,4 +120,20 @@ test.each([
 ])('%j is no line', (line) => {
   const day = new Played(slice, { shapes: [drawn.square!] });
   expect(() => day.send('cut', { line })).toThrow('invalid');
+});
+
+test('a line drawn anywhere, either way, makes the same two pieces once it runs right across', () => {
+  const place = (): Point => [Math.random() * 4000, Math.random() * 4000];
+  for (let i = 0; i < 1000; i++) {
+    const shape = drawn[i % 2 ? 'u' : 'square']!;
+    const loose: Line = [place(), place()];
+    if (lengthOf(loose) < 300) continue;
+    const line = across(loose);
+    const [small, large] = pieces(shape, line);
+    expect(small!.share).toBeLessThanOrEqual(large!.share);
+    expect(small!.share + large!.share).toBeCloseTo(100);
+    expect(pieces(shape, [line[1], line[0]])[0]!.share).toBeCloseTo(small!.share);
+    // Whole numbers move a line by less than anyone can see.
+    expect(Math.abs(pieces(shape, loose)[0]!.share - small!.share)).toBeLessThan(0.1);
+  }
 });

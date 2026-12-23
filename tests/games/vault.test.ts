@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { BLANK, cursor, enter, wrong, type Entry } from '../../src/games/vault/entry.ts';
 import { facts, matches, text, useful, type Hint } from '../../src/games/vault/hints.ts';
 import { CODES, feedback } from '../../src/games/vault/rules.ts';
 import { vault, type VaultBoard } from '../../src/games/vault/server.ts';
@@ -75,4 +76,24 @@ test('the first guess right scores ten', () => {
 
 test.each(['012', '01234', '0012', 'abcd', 123, undefined])('%s is no code', (code) => {
   expect(() => new Played(vault, { code: '0123' }).send('guess', { code })).toThrow('invalid_code');
+});
+
+test('digits fill the first gap, or the place chosen, and are taken back the same way', () => {
+  const type = (entry: Entry, ...keys: string[]) => keys.reduce(enter, entry);
+  expect(type({ code: BLANK }, '4', '0', 'x').code).toBe('40--');
+  expect(type({ code: '4096' }, '7').code).toBe('4096');
+  expect(type({ code: '4096', picked: 1 }, '7').code).toBe('4796');
+  expect(type({ code: '4096' }, 'Backspace', 'Backspace').code).toBe('40--');
+  const gap = type({ code: '4096', picked: 1 }, 'Backspace');
+  expect([gap.code, cursor(gap)]).toEqual(['4-96', 1]);
+  expect(type({ code: BLANK }, 'Backspace').code).toBe(BLANK);
+});
+
+test.each([
+  ['409-', 'Enter four digits'],
+  ['4099', 'Use four different digits'],
+  ['1234', 'Already tried'],
+  ['4096', undefined],
+])('of %s it says: %s', (code, said) => {
+  expect(wrong(code, ['1234'])).toBe(said);
 });

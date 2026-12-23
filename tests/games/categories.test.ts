@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { tileText } from '../../src/games/categories/board.ts';
 import { categories, type CategoriesBoard } from '../../src/games/categories/server.ts';
 import { Played } from './day.ts';
 
@@ -80,4 +81,12 @@ test.each([
   [undefined],
 ])('%j is no guess', (tiles) => {
   expect(() => start().send('guess', { tiles })).toThrow('invalid_tiles');
+});
+
+test('a long word may break between its syllables, but not beside its first or last letters', () => {
+  const broken = (text: string) => tileText(text).replaceAll('\u00ad', '-');
+  expect(broken('CONGRATULATIONS')).toBe('CON-GRA-TU-LA-TIONS');
+  expect(broken('BACKGAMMON SET')).toBe('BACK-GAM-MON SET');
+  expect(broken('ELEPHANTS')).toBe('ELE-PHANTS');
+  expect(broken('CROSSING')).toBe('CROSSING');
 });

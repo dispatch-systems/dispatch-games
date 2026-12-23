@@ -82,6 +82,12 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
   await other.post('/api/claim/dispute', { pass, code: first.code });
   await other.post('/api/claim/dispute', { pass, code: first.code });
   expect(await count("reports WHERE kind='dsp' AND detail=?", second.email)).toBe(1);
+  // Which it is told before the rest is asked for.
+  const check = (code: string, name = 'Crestview') =>
+    other.post('/api/claim/check', { name, code, station: 'DNX4' });
+  expect(await check(first.code)).toMatchObject({ status: 409, error: 'code_taken' });
+  expect(await check('CRVO', '')).toMatchObject({ status: 422, error: 'invalid_name' });
+  expect(await check('CRVO')).toEqual({ status: 200 });
   // The same address may go on to claim one that is free.
   expect(
     await other.post('/api/claim', {
@@ -285,9 +291,10 @@ test('changing a password takes the old one, and keeps this browser signed in', 
   const [here, there] = [new Browser(), new Browser()];
   const { code } = await claim(here);
   await there.post('/api/sign-in', { code, ...maria });
-  const change = (password: string) =>
-    here.post('/api/me/password', { password, next: 'newdrivers' });
+  const change = (password: string, next = 'newdrivers') =>
+    here.post('/api/me/password', { password, next });
   expect(await change('wrong')).toMatchObject({ error: 'wrong_password' });
+  expect(await change('drivers24', 'short')).toMatchObject({ error: 'invalid_next' });
   expect(await change('drivers24')).toEqual({ status: 200 });
   expect((await here.today()).me.username).toBe('speedy42');
   expect(await there.get('/api/today')).toMatchObject({ error: 'signed_out' });

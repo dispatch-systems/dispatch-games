@@ -16,6 +16,8 @@ export function Sheet({
   useEffect(() => {
     const shown = dialog.current!;
     shown.showModal();
+    // Nothing on it is chosen yet.
+    shown.focus();
     return () => shown.close();
   }, []);
   // What is around it is the dialog itself, as its content covers all of the rest.
@@ -26,6 +28,7 @@ export function Sheet({
     <dialog
       ref={dialog}
       className="sheet"
+      tabIndex={-1}
       aria-label={title}
       onMouseDown={outside}
       onCancel={(event) => {
