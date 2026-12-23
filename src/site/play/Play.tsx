@@ -80,7 +80,7 @@ function Day({ game, board }: { game: Game; board: Board }) {
   return (
     <Page at="/" className="play">
       <header>
-        <Link className="btn second slim" to="/">
+        <Link className="btn second slim" to="/" aria-label="Games">
           <ChevronLeft size={18} />
           <span>Games</span>
         </Link>

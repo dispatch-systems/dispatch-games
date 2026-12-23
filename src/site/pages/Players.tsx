@@ -94,7 +94,12 @@ const Line = memo(({ mate, joined, manage }: LineProps) => (
     <span className="fact strong">{ROLES[mate.role]}</span>
     <span className="fact joined">Joined {joined}</span>
     {manage ? (
-      <button type="button" className="btn second slim" onClick={() => manage(mate)}>
+      <button
+        type="button"
+        className="btn second slim"
+        aria-label={`Manage ${mate.username}`}
+        onClick={() => manage(mate)}
+      >
         Manage
       </button>
     ) : (

@@ -18,8 +18,8 @@ export const Standings = memo(function Standings({
     <div className="standings">
       {podium && (
         <ol className="podium">
-          {[1, 0, 2].map((at) => (
-            <Step key={at} at={at} row={rows[at]!} />
+          {rows.slice(0, 3).map((row, at) => (
+            <Step key={at} at={at} row={row} />
           ))}
         </ol>
       )}
@@ -37,7 +37,7 @@ export const Standings = memo(function Standings({
 });
 
 const Step = ({ at, row }: { at: number; row: Row }) => (
-  <li className={`step at-${at} ${row.me ? 'me' : ''}`}>
+  <li className={`step at-${at} ${row.me ? 'me' : ''}`} aria-current={row.me}>
     <strong>{row.name}</strong>
     <span>
       <b>{row.rank}</b>
@@ -47,7 +47,7 @@ const Step = ({ at, row }: { at: number; row: Row }) => (
 );
 
 const Line = ({ row, points }: { row: Partial<Row>; points: string }) => (
-  <li className={row.me ? 'me' : undefined}>
+  <li className={row.me ? 'me' : undefined} aria-current={row.me}>
     <b className="rank">{row.rank}</b>
     <span className="who">
       <strong>{row.name}</strong>
