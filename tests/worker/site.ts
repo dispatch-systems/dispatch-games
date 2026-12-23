@@ -1,4 +1,6 @@
-import { env, exports } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
+import worker from '../../src/worker/index.ts';
+import type { Me } from '../../src/worker/accounts.ts';
 import type { Board } from '../../src/worker/plays.ts';
 import type { Row } from '../../src/worker/team.ts';
 import { signIn } from '../../src/worker/session.ts';
@@ -37,53 +39,88 @@ export async function fillLists() {
 }
 
 let made = 0;
-export async function makeDsp(verified = false) {
+export async function makeDsp({ verified = false, station = 'DNX4' } = {}) {
   const code = `D${++made}`;
   const { meta } = await DB.prepare(
     `INSERT INTO dsps (code, name, station, verified, invite, created_at)
-     VALUES (?1, ?1, 'DNX4', ?2, ?1, 0)`,
+     VALUES (?1, ?1, ?2, ?3, ?1, 0)`,
   )
-    .bind(code, Number(verified))
+    .bind(code, station, Number(verified))
     .run();
-  return { id: meta.last_row_id, code };
+  return { id: meta.last_row_id, code, invite: code };
 }
 
-/** A signed-in player, as their browser is. */
+/** What was emailed, the last of it first. */
+export const mail: { to: string; subject: string }[] = [];
+const testEnv = {
+  ...env,
+  MAIL_FROM: 'games@mail.test',
+  EMAIL: {
+    send: (message: { to: string; subject: string }) => {
+      mail.unshift(message);
+      return Promise.resolve({ messageId: '1' });
+    },
+  },
+} as unknown as Env;
+
+/** Someone's browser, signed in or not. */
 export class Browser {
-  readonly id: number;
-  readonly cookie: string;
-  constructor(id: number, cookie: string) {
-    this.id = id;
-    this.cookie = cookie;
-  }
-  fetch(path: string, init: RequestInit = {}) {
+  /** The player whose it is, where a test made them. */
+  id = 0;
+  cookie = '';
+  async fetch(path: string, init: RequestInit = {}) {
     const headers = { cookie: this.cookie, origin: ORIGIN, ...(init.headers as object) };
-    return exports.default.fetch(new Request(ORIGIN + path, { ...init, headers }));
+    const request = new Request(ORIGIN + path, { ...init, headers });
+    const response = await worker.fetch(request as never, testEnv);
+    const cookie = response.headers.get('set-cookie');
+    if (cookie) this.cookie = cookie.split(';')[0]!;
+    return response;
   }
+  /** What a request is answered, and its status. */
+  private async answer(path: string, init?: RequestInit): Promise<Answered & { status: number }> {
+    const response = await this.fetch(path, init);
+    return { ...((await response.json()) as Answered), status: response.status };
+  }
+  get = (path: string) => this.answer(path);
+  post = (path: string, sent: object = {}) =>
+    this.answer(path, { method: 'POST', body: JSON.stringify(sent) });
   async today() {
-    const response = await this.fetch('/api/today');
-    return (await response.json()) as { games: Record<string, Board & Shown>; team: Row[] };
+    return (await this.get('/api/today')) as unknown as Today;
   }
   /** Sends a move made on `board`. */
   async move(game: string, name: string, board: { day: string }, turn: number, sent: object) {
-    const body = JSON.stringify({ day: board.day, turn, ...sent });
-    const response = await this.fetch(`/api/games/${game}/${name}`, { method: 'POST', body });
-    const answer = await response.json();
-    return { status: response.status, ...(answer as { board: Board & Shown; team?: Row[] }) };
+    const answer = await this.post(`/api/games/${game}/${name}`, { day: board.day, turn, ...sent });
+    return answer as typeof answer & { board: Board & Shown; team?: Row[] };
   }
+}
+type Answered = Record<string, unknown>;
+interface Today {
+  me: Me;
+  games: Record<string, Board & Shown>;
+  team: Row[];
 }
 /** What a game itself shows, which each test knows. */
 type Shown = Record<string, unknown>;
 
-export async function makePlayer(dsp: number, names: { first?: string; last?: string } = {}) {
+interface Made {
+  first?: string;
+  last?: string;
+  role?: Me['role'];
+}
+export async function makePlayer(
+  dsp: number,
+  { first = '', last = '', role = 'player' }: Made = {},
+) {
   const { meta } = await DB.prepare(
-    `INSERT INTO players (dsp, username, password, first_name, last_name, created_at)
-     VALUES (?, ?, '', ?, ?, 0)`,
+    `INSERT INTO players (dsp, username, password, first_name, last_name, role, created_at)
+     VALUES (?, ?, '', ?, ?, ?, 0)`,
   )
-    .bind(dsp, `player${++made}`, names.first ?? '', names.last ?? '')
+    .bind(dsp, `player${++made}`, first, last, role)
     .run();
-  const cookie = await signIn(DB, meta.last_row_id, Date.now());
-  return new Browser(meta.last_row_id, cookie.split(';')[0]!);
+  const browser = new Browser();
+  browser.id = meta.last_row_id;
+  browser.cookie = (await signIn(DB, { id: browser.id, password: '' }, Date.now())).split(';')[0]!;
+  return browser;
 }
 
 /** What a day of a game was drawn as, answer and all. */

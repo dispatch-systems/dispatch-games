@@ -1,0 +1,158 @@
+import type { Sent } from '../games/daily.ts';
+import { DAILY } from '../games/servers.ts';
+import * as accounts from './accounts.ts';
+import { checkCode, sendCode } from './emails.ts';
+import { Fault } from './fault.ts';
+import { health } from './health.ts';
+import * as names from './names.ts';
+import * as managing from './players.ts';
+import { move, today } from './plays.ts';
+import { json } from './respond.ts';
+import { NO_COOKIE, signedIn, signIn, signOut, type Known, type Player } from './session.ts';
+
+/** A request, and what its address says. */
+export interface Asked {
+  env: Env;
+  db: D1Database;
+  request: Request;
+  now: number;
+  /** The parts of the address its route leaves open. */
+  params: Record<string, string>;
+  /** What it says, which nothing has checked. */
+  sent: Sent;
+}
+type Answer = (asked: Asked) => Promise<unknown>;
+type PlayerAnswer = (asked: Asked & { player: Player }) => Promise<unknown>;
+
+/** Answers whoever is signed in, someone removed from their DSP too. */
+const signed =
+  (answer: PlayerAnswer): Answer =>
+  async (asked) => {
+    const { player, renew } = await signedIn(asked.db, asked.request, asked.now);
+    const answered = await answer({ ...asked, player });
+    return answered instanceof Response ? answered : json(answered ?? {}, { cookie: renew });
+  };
+
+/** Answers a DSP's players alone. */
+const playing = (answer: PlayerAnswer) =>
+  signed(async (asked) => {
+    if (asked.player.removed)
+      throw new Fault('removed', 403, { me: await accounts.me(asked.db, asked.player.id) });
+    return answer(asked);
+  });
+
+/** Answers anyone, but only so many times a minute. An address is often a whole station's. */
+const anyone =
+  (answer: Answer): Answer =>
+  async (asked) => {
+    const key = asked.request.headers.get('cf-connecting-ip') ?? '';
+    const { success } = await asked.env.ANYONE.limit({ key });
+    if (!success) throw new Fault('too_many', 429);
+    return answer(asked);
+  };
+
+/** Signs in whoever `answer` names. */
+const signing = (answer: (asked: Asked) => Promise<Known>) =>
+  anyone(async (asked) => {
+    const known = await answer(asked);
+    return json({}, { cookie: await signIn(asked.db, known, asked.now) });
+  });
+
+/** Every address the API answers, by method. */
+const ROUTES: Record<string, Answer> = {
+  'GET /api/health': ({ db }) => health(db),
+
+  // Playing.
+  'GET /api/today': playing(async ({ db, player, now }) => {
+    const [me, day] = await Promise.all([accounts.me(db, player.id), today(db, player, now)]);
+    return { me, ...day };
+  }),
+  'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
+    const { game = '', move: name = '' } = params;
+    if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
+      throw new Fault('not_found', 404);
+    return move(db, player, { game, name }, sent, now);
+  }),
+
+  // Signing in, and getting an account to.
+  'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
+  'POST /api/join': signing(({ db, sent, now }) => accounts.join(db, sent, now)),
+  'POST /api/claim': signing(({ db, sent, now }) => accounts.claim(db, sent, now)),
+  'POST /api/claim/dispute': anyone(({ db, sent, now }) => accounts.dispute(db, sent, now)),
+  'GET /api/dsps/:code': anyone(async ({ db, params }) => {
+    const { code, name, station } = await accounts.dspByCode(db, params.code);
+    return { code, name, station };
+  }),
+  'GET /api/dsps/:code/:invite': anyone(async ({ db, params }) => {
+    const { code, name, station } = await accounts.invitedTo(db, params.code, params.invite);
+    return { code, name, station };
+  }),
+  'POST /api/email': anyone(({ env, sent, now }) => sendCode(env, names.email(sent), now)),
+  'POST /api/email/check': anyone(async ({ db, sent, now }) => {
+    const address = names.email(sent);
+    const pass = await checkCode(db, address, String(sent.code).replace(/\s/g, ''), now);
+    return { pass, dsps: await accounts.claimedBy(db, address) };
+  }),
+  'POST /api/email/reset': signing(({ db, sent, now }) => accounts.resetByEmail(db, sent, now)),
+  'GET /api/resets/:token': anyone(async ({ db, params, now }) => {
+    const { username, code, name } = await accounts.resetting(db, params.token!, now);
+    return { username, code, name };
+  }),
+  'POST /api/resets/:token': signing(({ db, params, sent, now }) =>
+    accounts.resetByLink(db, params.token!, sent, now),
+  ),
+
+  // A player's own account.
+  'POST /api/sign-out': async ({ db, request }) => {
+    await signOut(db, request);
+    return json({}, { cookie: NO_COOKIE });
+  },
+  'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
+  'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
+  'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
+    const known = await accounts.changePassword(db, player, sent);
+    return json({}, { cookie: await signIn(db, known, now) });
+  }),
+  'POST /api/me/delete': signed(async ({ db, player, sent }) => {
+    await accounts.leave(db, player, sent);
+    return json({}, { cookie: NO_COOKIE });
+  }),
+
+  // What a DSP's owner and managers do.
+  'GET /api/players': playing(({ db, player }) => managing.players(db, player)),
+  'POST /api/players/:id/username': playing(({ db, player, params, sent, now }) =>
+    managing.renamePlayer(db, player, params.id, sent, now),
+  ),
+  'POST /api/players/:id/role': playing(({ db, player, params, sent }) =>
+    managing.setRole(db, player, params.id, sent),
+  ),
+  'POST /api/players/:id/owner': playing(({ db, player, params, sent }) =>
+    managing.handOver(db, player, params.id, sent),
+  ),
+  'POST /api/players/:id/remove': playing(({ db, player, params, now }) =>
+    managing.removePlayer(db, player, params.id, now),
+  ),
+  'POST /api/players/:id/reset': playing(({ db, player, params, now }) =>
+    managing.resetLink(db, player, params.id, now),
+  ),
+  'POST /api/invite': playing(({ db, player }) => managing.replaceInvite(db, player)),
+  'POST /api/dsp': playing(({ db, player, sent }) => managing.editDsp(db, player, sent)),
+  'POST /api/dsp/delete': playing(async ({ db, player, sent }) => {
+    await managing.deleteDsp(db, player, sent);
+    return json({}, { cookie: NO_COOKIE });
+  }),
+};
+
+/** The route a method and an address name, with the parts it leaves open. */
+export function find(asked: string) {
+  const given = asked.split('/');
+  for (const [route, answer] of Object.entries(ROUTES)) {
+    const parts = route.split('/');
+    const open = (part: string) => part.startsWith(':');
+    if (parts.length !== given.length) continue;
+    if (!parts.every((part, i) => open(part) || part === given[i])) continue;
+    const params = parts.flatMap((part, i) => (open(part) ? [[part.slice(1), given[i]!]] : []));
+    return { answer, params: Object.fromEntries(params) as Record<string, string> };
+  }
+  return undefined;
+}

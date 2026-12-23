@@ -2,9 +2,12 @@
 export class Fault extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, status: number) {
+  /** What else the answer says, such as a username that is free. */
+  readonly more: object | undefined;
+  constructor(code: string, status: number, more?: object) {
     super(code);
     this.code = code;
     this.status = status;
+    this.more = more;
   }
 }

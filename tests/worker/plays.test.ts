@@ -1,9 +1,9 @@
 import { createScheduledController } from 'cloudflare:test';
-import { env, exports } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { DAILY } from '../../src/games/servers.ts';
 import worker from '../../src/worker/index.ts';
-import { DB, drawn, fillLists, makeDsp, makePlayer, type Browser } from './site.ts';
+import { Browser, DB, drawn, fillLists, makeDsp, makePlayer } from './site.ts';
 
 beforeAll(fillLists);
 
@@ -234,8 +234,7 @@ test('a color is reported after the palette is over, and scores nothing again', 
 
 test('only a signed-in player is answered, and only from the site itself', async () => {
   const player = await makePlayer((await makeDsp()).id);
-  const anyone = await exports.default.fetch('https://games.test/api/today');
-  expect(anyone.status).toBe(401);
+  expect(await new Browser().get('/api/today')).toMatchObject({ status: 401, error: 'signed_out' });
   const stolen = { method: 'POST', body: '{}', headers: { origin: 'https://elsewhere.test' } };
   expect((await player.fetch('/api/games/wordy/guess', stolen)).status).toBe(403);
   for (const path of ['/api/games/chess/guess', '/api/games/wordy/toString', '/api/games/wordy'])
@@ -245,7 +244,7 @@ test('only a signed-in player is answered, and only from the site itself', async
       400,
     );
   await DB.prepare('UPDATE players SET removed_at=1 WHERE id=?').bind(player.id).run();
-  expect((await player.fetch('/api/today')).status).toBe(401);
+  expect(await player.get('/api/today')).toMatchObject({ status: 403, error: 'removed' });
 });
 
 test('a sign-in in use lasts, and is renewed once a month at most', async () => {
@@ -263,7 +262,7 @@ test('a sign-in in use lasts, and is renewed once a month at most', async () => 
 });
 
 test('each night draws the week ahead, and forgets days over two months old', async () => {
-  const player = await makePlayer((await makeDsp()).id);
+  const player = await makePlayer((await makeDsp({ verified: true })).id);
   await wordy(player, '2030-05-01', 0);
   const count = async (sql: string) =>
     (await DB.prepare(`SELECT count(*) AS n FROM ${sql}`).bind(player.id).first<{ n: number }>())!
