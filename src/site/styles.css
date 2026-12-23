@@ -142,6 +142,16 @@ i {
   outline: 0;
 }
 
+/* Here colors say something, so they stay when a contrast theme of Windows takes the rest. */
+.play,
+.ring,
+.choice,
+.standings,
+.qr,
+.bar nav {
+  forced-color-adjust: none;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
