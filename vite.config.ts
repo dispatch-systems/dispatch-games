@@ -1,6 +1,7 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { earlyScript } from './tooling/early.ts';
 import { headersFile } from './tooling/headers.ts';
 import { version } from './tooling/version.ts';
 import { shortWords } from './tooling/words.ts';
@@ -20,6 +21,7 @@ export default defineConfig(({ mode }) => ({
             codeSplitting: {
               groups: [
                 { name: 'react', test: /\/node_modules\/(react|react-dom|scheduler)\// },
+                { name: 'early', test: /\/site\/early\.ts$/ },
                 // The rest of the first page in one, as each file more has it shown later.
                 { name: 'site', tags: ['$initial'] },
                 // A game's words or map.
@@ -36,6 +38,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     cloudflare(),
     shortWords(),
+    earlyScript(),
     headersFile({ test: mode === 'dev', embeddedBy: process.env.EMBEDDED_BY }),
   ],
 }));

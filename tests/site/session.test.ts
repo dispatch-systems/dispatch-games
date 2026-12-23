@@ -124,6 +124,7 @@ test('only a browser someone may be signed in with asks who, whatever else it fo
   await open('');
   expect(waiting).toEqual([]);
   await openAs(1);
+  expect(waiting).toEqual([]);
   expect(theirs()).toBe(1);
   expect(page.cookie).toBe('signed-in=1');
   // One whose sign-in has ended asks no more.
@@ -143,10 +144,9 @@ test('a day is shown before the API has it only to the build of the site that ke
   kept.set('today', '{}');
   const site = await open(undefined, '/assets/index-b2.js');
   expect(shown(site)).toBeUndefined();
+  // Not had while the site was on its way, the day is asked for again.
   await asked('/today').fail();
-  const again = site.load();
   await asked('/today').answer(day(1));
-  await again;
   expect(shown(site)).toBeDefined();
 });
 

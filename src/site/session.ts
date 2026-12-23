@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
 import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
+import { early } from './early.ts';
 import { forgetSignIn, isSignedIn, keep, recall } from './kept.ts';
 import { go } from './route.tsx';
 
@@ -109,11 +110,11 @@ export const askAs = <Answer = object>(path: string, sent?: object) =>
   noticing(ask<Answer>(path, sent, shown()?.id));
 
 /** Reads the day again, and says how it is. */
-export async function load(): Promise<Today> {
+export async function load(asking = ask<Today>('/today')): Promise<Today> {
   const read = ++reads;
   const isNews = () => read > outdated;
   try {
-    const today = await noticing(ask<Today>('/today'), isNews);
+    const today = await noticing(asking, isNews);
     outdated = read;
     // A board that is open is as old as the day was.
     if (loaded && Date.now() - loaded > STALE) forget('/boards');
@@ -149,7 +150,12 @@ export function begin(by: string) {
   if (!isSignedIn()) return set({ is: 'nobody' });
   const today = recall<Today>('today');
   if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });
-  reload();
+  // A slow line may have had no room for it beside the site.
+  const asking = early?.catch((failure) => {
+    if (failure instanceof Refusal) throw failure;
+    return ask<Today>('/today');
+  });
+  load(asking).catch(() => undefined);
 }
 
 /** Takes in what a move changed, unless the day or its board has gone on since. */
