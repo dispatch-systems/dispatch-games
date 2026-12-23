@@ -256,6 +256,21 @@ test('pages ask for the next day apart, and at once where someone comes back to 
   expect(waiting).toEqual([]);
 });
 
+test('a day read again after a while has the boards asked for again too', async () => {
+  const site = await openAs(1);
+  site.tell('/boards/all/huey/month', { rows: [] });
+  for (const [minutes, kept] of [
+    [9, true],
+    [11, false],
+  ] as const) {
+    vi.advanceTimersByTime(minutes * 60_000);
+    const reading = site.load();
+    await asked('/today').answer(day(1));
+    await reading;
+    expect(!!site.lastAnswer('/boards/all/huey/month')).toBe(kept);
+  }
+});
+
 /** The page of a DSP's players, whose roles are changed as an owner would. */
 function roles(site: Awaited<ReturnType<typeof open>>, path = '/players') {
   type Roles = Record<string, string>;

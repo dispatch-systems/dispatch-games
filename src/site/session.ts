@@ -112,6 +112,8 @@ export async function load(): Promise<Today> {
   try {
     const today = await noticing(ask<Today>('/today'), isNews);
     outdated = read;
+    // A board that is open is as old as the day was.
+    if (loaded && Date.now() - loaded > STALE) forget('/boards');
     loaded = Date.now();
     set({ is: 'player', today });
     return today;
