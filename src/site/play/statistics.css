@@ -1,0 +1,24 @@
+.counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.counts div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.counts dt {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.counts dd {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+}

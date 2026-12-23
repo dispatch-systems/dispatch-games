@@ -1,0 +1,179 @@
+.app > .play {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 24px;
+  /* What the bar leaves. */
+  min-height: calc(100dvh - 76px);
+  max-width: 1236px;
+  padding-top: 14px;
+  padding-bottom: 28px;
+}
+
+.play > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.play > header h1 {
+  font-size: 40px;
+}
+
+.play > header > .btn {
+  padding-left: 10px;
+}
+
+.play > header > div {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+}
+
+.play > header [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+/* A game has all the room there is, and sizes itself by it. */
+.stage {
+  position: relative;
+  min-height: 420px;
+  container-type: size;
+}
+
+.stage > .error {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  text-align: center;
+}
+
+.over {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 52px;
+}
+
+/* The games' colors are dark ones, so what lies on them is as it is in the dark. */
+.review {
+  display: grid;
+  align-items: center;
+  align-self: stretch;
+  min-height: 520px;
+  padding: 40px;
+  border-radius: 36px;
+  color: var(--ink);
+  color-scheme: dark;
+  container-type: inline-size;
+}
+
+.result {
+  display: grid;
+  gap: 12px;
+}
+
+.result p {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  color: var(--dim);
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.result p b {
+  color: var(--ink);
+  font-size: 132px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.result dl {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 1279px) {
+  .play > header > div span {
+    display: none;
+  }
+
+  .play > header > div .btn {
+    width: 44px;
+    padding: 0;
+  }
+}
+
+/* A game needs the height more than the page's own bar and tabs do. */
+@media (max-width: 720px), (max-height: 820px) {
+  .app:has(> .play) > .bar {
+    display: none;
+  }
+
+  .app > .play {
+    min-height: 100dvh;
+  }
+}
+
+@media (max-width: 900px) {
+  .over {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 20px;
+  }
+
+  .review {
+    min-height: 0;
+    padding: 24px 20px;
+    border-radius: 28px;
+  }
+
+  .result p b {
+    font-size: 70px;
+  }
+
+  .result dl div {
+    padding: 9px 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .app > .play {
+    gap: 12px;
+    padding: 10px 14px 14px;
+  }
+
+  .play > header {
+    gap: 6px;
+  }
+
+  .play > header h1 {
+    font-size: 24px;
+  }
+
+  .play > header > .btn {
+    width: 40px;
+    padding: 0;
+  }
+
+  .play > header > .btn span {
+    display: none;
+  }
+
+  .play > header > div {
+    gap: 0;
+  }
+
+  .play > header .btn {
+    min-height: 40px;
+    box-shadow: none;
+  }
+
+  .play > header > div .btn {
+    width: 42px;
+  }
+}

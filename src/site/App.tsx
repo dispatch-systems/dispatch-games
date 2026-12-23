@@ -1,5 +1,7 @@
 import { lazy, useEffect, type ComponentType } from 'react';
 import { addressOf, GAMES } from '../games/index.ts';
+import { Play } from './play/Play.tsx';
+import { screensOf } from './play/screens.ts';
 import { Boards } from './pages/Boards.tsx';
 import { Front } from './pages/Front.tsx';
 import { Home } from './pages/Home.tsx';
@@ -31,15 +33,22 @@ const PAGES: Record<string, ComponentType> = {
   poster: lazy(LATER.poster),
 };
 
+const gameAt = (first: string) => GAMES.find((game) => addressOf(game) === `/${first}`);
+
 /** The page of an address, for whoever is here. */
 export function App() {
   const session = useSession();
   const [first = '', second] = usePath();
+  const playing = session.is === 'player';
   useEffect(() => {
+    if (!playing) return;
     // So that going to one shows it at once.
-    const timer = setTimeout(() => Object.values(LATER).forEach((get) => void get()), 2000);
+    const timer = setTimeout(() => {
+      for (const page of Object.values(LATER)) void page();
+      for (const { id } of GAMES) void screensOf(id);
+    }, 2000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [playing]);
 
   if (first === 'admin') return <Admin />;
   if (first === 'claim') return <Claim />;
@@ -51,12 +60,11 @@ export function App() {
     if (!first) return <Front />;
     if (first === 'forgot') return <Forgot />;
     // Any other address is a DSP's, or a page to come to once signed in.
-    const own =
-      first === 'sign-in' ||
-      first in PAGES ||
-      GAMES.some((game) => addressOf(game) === `/${first}`);
+    const own = first === 'sign-in' || first in PAGES || gameAt(first);
     return <SignIn key={first} code={own ? undefined : first} />;
   }
+  const game = gameAt(first);
+  if (game) return <Play key={game.id} id={game.id} />;
   const Page = PAGES[first];
   return Page ? <Page /> : <Elsewhere to="/" />;
 }
