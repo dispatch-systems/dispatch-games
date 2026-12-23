@@ -67,6 +67,76 @@ test('nothing about a day gives its answer away before it is over', async () => 
   expect(games.categories).toMatchObject({ groups: [], history: null });
 });
 
+test('no turn of a day gives away what is still to come', async () => {
+  const player = await makePlayer((await makeDsp()).id);
+  const day = '2030-01-10';
+  await player.today();
+  const { word } = await drawn<{ word: string }>('wordy', day);
+  const { code } = await drawn<{ code: string }>('vault', day);
+  const { colors } = await drawn<{ colors: { name: string; hex: string }[] }>('huey', day);
+  const { cities } = await drawn<{ cities: { name: string; at: number[] }[] }>('pin_city', day);
+  const { shapes } = await drawn<{ shapes: number[][][] }>('slice', day);
+  const { groups, order } = await drawn<{ groups: { title: string }[]; order: number[] }>(
+    'categories',
+    day,
+  );
+  const line = [
+    [0, 2000],
+    [4000, 2000],
+  ];
+  const wrong = ['0123', '4567', '8901', '2345', '6789', '1032'].filter((each) => each !== code);
+  const across = (tile: number) => [0, 1, 2, 3].map((group) => order.indexOf(4 * group + tile));
+  /** For each game its turns but the last, and what nobody may know once `made` of them are. */
+  const games: Record<string, { move: string; turns: object[]; secret(made: number): unknown[] }> =
+    {
+      wordy: {
+        move: 'guess',
+        turns: Array<object>(5).fill({ word: word === 'crane' ? 'slate' : 'crane' }),
+        secret: () => [word],
+      },
+      vault: {
+        move: 'guess',
+        turns: wrong.slice(0, 5).map((each) => ({ code: each })),
+        secret: () => [code],
+      },
+      huey: {
+        move: 'guess',
+        turns: Array<object>(4).fill({ hex: '808080' }),
+        secret: (made) => [
+          ...colors.slice(made).map(({ hex }) => hex),
+          ...colors.slice(made + 1).map(({ name }) => name),
+        ],
+      },
+      pin_city: {
+        move: 'pin',
+        turns: Array<object>(4).fill({ pin: [4000, 3000] }),
+        secret: (made) => [
+          ...cities.slice(made).map(({ at }) => at),
+          ...cities.slice(made + 1).map(({ name }) => name),
+        ],
+      },
+      slice: {
+        move: 'cut',
+        turns: Array<object>(4).fill({ line }),
+        secret: (made) => shapes.slice(made + 1),
+      },
+      categories: {
+        move: 'guess',
+        turns: [0, 1, 2].map((tile) => ({ tiles: across(tile) })),
+        secret: () => groups.map(({ title }) => title),
+      },
+    };
+  expect(Object.keys(games).sort()).toEqual(Object.keys(DAILY).sort());
+  for (const [game, { move, turns, secret }] of Object.entries(games))
+    for (const [turn, sent] of turns.entries()) {
+      const refused = await player.move(game, move, { day }, turn, {});
+      const moved = await player.move(game, move, { day }, turn, sent);
+      expect(moved).toMatchObject({ status: 200, board: { turn: turn + 1, result: null } });
+      const said = JSON.stringify([refused, moved, (await player.today()).games[game]]);
+      for (const each of secret(turn + 1)) expect(said).not.toContain(JSON.stringify(each));
+    }
+});
+
 test('a finished day scores in its game and overall, for the day, the month and all time', async () => {
   const dsp = await makeDsp();
   const player = await makePlayer(dsp.id, { first: 'Maria', last: 'Gomez' });
@@ -182,6 +252,46 @@ test('of the same last move sent many times at once, one is kept and scored', as
   expect(sent.map(({ status }) => status).sort()).toEqual([200, ...Array<number>(7).fill(409)]);
   const { record } = (await player.today()).games.vault!;
   expect(record).toMatchObject({ played: 1, streak: 1, points: 10, totals: { opened: 1 } });
+});
+
+test('a day everyone opens and finishes at once, as the night runs twice, adds up', async () => {
+  const day = '2030-06-10';
+  // The night ends one nobody has played at that isn't verified.
+  const dsp = await makeDsp({ verified: true });
+  const players = await Promise.all(Array.from({ length: 12 }, () => makePlayer(dsp.id)));
+  vi.setSystemTime(`${day}T07:00:01Z`);
+  const night = () =>
+    worker.scheduled(createScheduledController({ scheduledTime: new Date() }), env);
+  const [, , ...opened] = await Promise.all([night(), night(), ...players.map((p) => p.today())]);
+  expect(new Set(opened.map((today) => JSON.stringify(today!.games))).size).toBe(1);
+  const { word } = await drawn<{ word: string }>('wordy', day);
+  const { code } = await drawn<{ code: string }>('vault', day);
+  await Promise.all([
+    night(),
+    ...players.flatMap((player) => [
+      player.move('wordy', 'guess', { day }, 0, { word }),
+      player.move('vault', 'guess', { day }, 0, { code }),
+      player.move('wordy', 'guess', { day }, 0, { word }),
+    ]),
+  ]);
+  const { results } = await DB.prepare(
+    `SELECT period, game, count(*) AS players, min(points) AS least, max(points) AS most
+     FROM scores JOIN players ON players.id=scores.player WHERE dsp=?
+     GROUP BY period, game ORDER BY period, game`,
+  )
+    .bind(dsp.id)
+    .all();
+  expect(results).toEqual(
+    ['2030-06', day, 'all'].flatMap((period) =>
+      Object.entries({ overall: 200, vault: 10, wordy: 6 }).map(([game, points]) => ({
+        period,
+        game,
+        players: 12,
+        least: points,
+        most: points,
+      })),
+    ),
+  );
 });
 
 test('a day drawn many times at once is one day, and counts what it used once', async () => {
