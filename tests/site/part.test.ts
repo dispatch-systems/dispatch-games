@@ -7,10 +7,9 @@ let reachable: boolean;
 
 beforeEach(() => {
   reload.mockClear();
-  const kept = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (name: string) => kept.get(name) ?? null,
-    setItem: (name: string, value: string) => kept.set(name, value),
+  vi.stubGlobal('history', {
+    state: null,
+    replaceState: (state: object) => Object.assign(history, { state }),
   });
   vi.stubGlobal('location', { reload });
   vi.stubGlobal('fetch', () => (reachable ? Promise.resolve(new Response()) : missing()));

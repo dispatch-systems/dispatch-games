@@ -1,5 +1,3 @@
-import { keep, recall } from './kept.ts';
-
 const isReachable = () =>
   fetch('/', { method: 'HEAD', cache: 'no-store' }).then(
     ({ ok }) => ok,
@@ -13,9 +11,10 @@ export async function part<Part>(load: () => Promise<Part>): Promise<Part> {
   try {
     return await load();
   } catch (failure) {
-    const isAgain = Date.now() - (recall<number>('reloaded') ?? 0) < 60_000;
-    if (isAgain || !(await isReachable())) throw failure;
-    keep('reloaded', Date.now());
+    // The browser keeps this with the page's address, where it may keep nothing else.
+    const { reloaded = 0 } = (history.state ?? {}) as { reloaded?: number };
+    if (Date.now() - reloaded < 60_000 || !(await isReachable())) throw failure;
+    history.replaceState({ reloaded: Date.now() }, '');
     location.reload();
     return new Promise<never>(() => undefined);
   }
