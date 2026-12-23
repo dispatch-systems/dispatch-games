@@ -96,6 +96,37 @@ const STILL_NEW = `member.dsp=?1 AND member.member=?2 AND member.here=1
   AND NOT EXISTS (SELECT 1 FROM players WHERE players.id=member.player AND players.dsp=?3)
   AND EXISTS (SELECT 1 FROM dispatch_dsps WHERE id=?1 AND dsp=?3 AND is_on=1)`;
 
+/** Gives a member who has a player now what they had in Dispatch's own games, once. Someone who has
+ * played here already has both. */
+function moved(db: D1Database, { dsp, member }: Member) {
+  const each = (write: string) => db.prepare(write).bind(dsp, member);
+  const theirs = (what: 'records' | 'scores') => `FROM moves
+    JOIN dispatch_members member ON member.dsp=moves.dsp AND member.member=moves.member
+    JOIN json_each(moves.data, '$.${what}') one
+    WHERE moves.dsp=?1 AND moves.member=?2 AND member.player IS NOT NULL`;
+  return [
+    each(
+      `INSERT INTO records (player, game, played, streak, best_streak, finished, totals, perfect)
+       SELECT member.player, one.value->>'game', one.value->>'played', one.value->>'streak',
+         one.value->>'best_streak', one.value->>'finished', one.value->'totals',
+         one.value->>'perfect' ${theirs('records')}
+       ON CONFLICT DO UPDATE SET played=played+excluded.played,
+         best_streak=max(best_streak, excluded.best_streak)`,
+    ),
+    each(
+      `INSERT INTO scores (player, period, game, points, share)
+       SELECT member.player, one.value->>'period', one.value->>'game', one.value->>'points',
+         one.value->>'share' ${theirs('scores')}
+       ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
+    ),
+    each(
+      `DELETE FROM moves WHERE dsp=?1 AND member=?2 AND EXISTS (
+         SELECT 1 FROM dispatch_members WHERE dsp=?1 AND member=?2 AND player IS NOT NULL
+       )`,
+    ),
+  ];
+}
+
 /** Makes a player of someone new, with no password. */
 export async function join(
   db: D1Database,
@@ -124,6 +155,7 @@ export async function join(
         )
         .bind(who.dsp, who.member, row.dsp, username, now),
       ...asTold(db, who.dsp, [who.member], [who.member]),
+      ...moved(db, who),
     ]),
   );
   const player = made!.results[0];
@@ -155,6 +187,7 @@ export async function connect(
       )
       .bind(who.dsp, who.member, row.dsp, known.id, now, known.password),
     ...asTold(db, who.dsp, [who.member], [who.member]),
+    ...moved(db, who),
   ]);
   if (!taken!.meta.changes) {
     await arriving(db, secret, sent, now);

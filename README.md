@@ -88,6 +88,9 @@ ticket the dashboard gets for them and need no password, though they can set one
 can't be changed here (`src/worker/dispatch.ts`). `src/site/frame.ts` is what the page and the
 dashboard tell each other.
 
+What members had in the games Dispatch once had itself waits in `moves`, and is their player's as
+soon as they have one here.
+
 Both sides sign with one secret, `DISPATCH_SECRET`, set on Cloudflare. A site that is to have it is
 built with `WITH_DISPATCH=1`, and one without it answers nothing at `/api/dispatch/`. `EMBEDDED_BY`
 is the addresses that may hold the site, with spaces between, where they aren't Dispatch's own.

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Mate, Overview } from '../../src/api.ts';
+import type { Mate, Overview, Player } from '../../src/api.ts';
 import { forgetOld } from '../../src/worker/purge.ts';
 import worker from '../../src/worker/index.ts';
 import { lock } from '../../src/worker/passwords.ts';
@@ -911,6 +911,73 @@ test('Dispatch’s own page is told how far a member is, and where their DSP sta
   at.on = false;
   await at.sync();
   expect(await ask(member.id)).toEqual({ status: 404, error: 'no_dsp' });
+});
+
+test('what someone had in Dispatch’s own games is theirs once they come, and only once', async () => {
+  const at = new Dashboard();
+  const [maria, devon, late] = [await at.member(), await at.member(), await at.member()];
+  const record = { game: 'wordy', played: 3, streak: 2, best_streak: 3, finished: '2030-01-09' };
+  const score = (period: string, game: string, points: number) => ({
+    ...{ period, game, points },
+    share: 50,
+  });
+  const data = {
+    records: [{ ...record, totals: { solved: 3 }, perfect: 1 }],
+    scores: [
+      score('2030-01-09', 'wordy', 4),
+      score('all', 'wordy', 12),
+      score('all', 'overall', 50),
+    ],
+  };
+  await DB.batch(
+    [maria, devon, late].map(({ id }) =>
+      DB.prepare('INSERT INTO moves (dsp, member, data) VALUES (?, ?, ?)').bind(
+        at.id,
+        id,
+        JSON.stringify(data),
+      ),
+    ),
+  );
+  const left = async () =>
+    (await DB.prepare('SELECT member FROM moves').all()).results.map(({ member }) => member);
+
+  const browser = new Browser();
+  const { arrival } = await at.enter(maria, browser);
+  expect(await left()).toHaveLength(3);
+  const joined = { pass: arrival!.pass, username: 'speedy42' };
+  const { me } = (await browser.post('/api/dispatch/join', joined)) as { me?: Player };
+  const { games } = await browser.today();
+  const { played, streak, bestStreak, points } = games.wordy!.record;
+  expect({ played, streak, bestStreak, points }).toEqual({
+    played: 3,
+    streak: 2,
+    bestStreak: 3,
+    points: 12,
+  });
+  const { rows } = await browser.get('/api/boards/dsp/overall/all');
+  expect(rows).toMatchObject([{ points: 50, me: true }]);
+  expect(await left()).toEqual([devon.id, late.id].sort());
+
+  // One who says an account is theirs keeps what they had there, too.
+  const { id } = (await dspOf(at.code))!;
+  const known = await withPassword(id);
+  await DB.batch([
+    DB.prepare("INSERT INTO records (player, game, played) VALUES (?, 'wordy', 1)").bind(known.id),
+    DB.prepare(
+      "INSERT INTO scores (player, period, game, points, share) VALUES (?, 'all', 'wordy', 5, 20)",
+    ).bind(known.id),
+  ]);
+  const phone = new Browser();
+  const next = await at.enter(devon, phone);
+  const said = { pass: next.arrival!.pass, username: known.username, password: PASSWORD };
+  expect(await phone.post('/api/dispatch/connect', said)).toMatchObject({ status: 200 });
+  expect((await phone.today()).games.wordy!.record).toMatchObject({ played: 4, points: 17 });
+  expect(me!.id).not.toBe(known.id);
+
+  // Nothing is left of a DSP that is gone from Dispatch.
+  expect(await left()).toEqual([late.id]);
+  await tell('sync', { dsp: { id: at.id }, gone: true });
+  expect(await left()).toEqual([]);
 });
 
 test('a member removed here by a manager stays so, whatever Dispatch says again', async () => {

@@ -308,6 +308,12 @@ async function end(db: D1Database, id: string, at: number, now: number): Promise
       .bind(id, at),
     db
       .prepare(
+        `DELETE FROM moves
+         WHERE dsp=?1 AND EXISTS (SELECT 1 FROM dispatch_dsps WHERE ${isNews})`,
+      )
+      .bind(id, at),
+    db
+      .prepare(
         `INSERT INTO dispatch_dsps (id, is_on, code, name, station, home, said_at)
          VALUES (?, 0, '', '', '', '', ?)
          ON CONFLICT DO UPDATE SET (dsp, is_on, code, name, station, home, said_at)
