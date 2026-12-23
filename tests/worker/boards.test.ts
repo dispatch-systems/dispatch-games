@@ -72,6 +72,28 @@ test('a board is made again once a minute, and shows whoever looks as they are n
   expect(points(await board(mate, 'all/wordy/today'))).toEqual([60, 25]);
 });
 
+test('someone gone is not on a board made hours ago, however many ask for it at once', async () => {
+  const { players } = await dspOf([10, 20, 0]);
+  const [owner, gone, mate] = players as [Browser, Browser, Browser];
+  expect(points(await board(owner, 'all/wordy/all'))).toEqual([20, 10]);
+  await owner.post(`/api/players/${gone.id}/remove`);
+  at('2030-01-11T06:00:00Z');
+  const seen = await Promise.all([1, 2, 3].map(() => board(owner, 'all/wordy/all')));
+  expect(seen.map(points)).toEqual([[10], [10], [10]]);
+
+  // Nor for one who asks while another is making it.
+  const { me } = await owner.today();
+  await owner.post('/api/me', { username: 'renamed' });
+  at('2030-01-11T07:00:00Z');
+  const names: string[] = [];
+  const making = meanwhile(async () => {
+    const { rows } = await board(mate, 'all/wordy/all');
+    names.push(...rows.map(({ name }) => name));
+  });
+  await leaderboard(making, me, { who: 'all', game: 'wordy', period: 'all' }, Date.now());
+  expect(names).toEqual(['renamed']);
+});
+
 test('a board that was ended while it was being made is not kept', async () => {
   const { players } = await dspOf([10]);
   const { me } = await players[0]!.today();

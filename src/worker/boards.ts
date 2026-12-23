@@ -6,6 +6,8 @@ import { OVERALL, rows, team } from './team.ts';
 
 /** How long a board is shown before it is made again. */
 const FRESH = 60_000;
+/** How old one may be and still be shown while it is. */
+const STALE = 2 * FRESH;
 /** How many a board lists, beside whoever is looking. */
 const LISTED = 50;
 /** How many scores a board keeps the exact places of, and about how many of those below them. */
@@ -110,9 +112,10 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
 }
 
 /** Each board of `wanted`, no more than a minute old. Of many asking for an old one, the first
- * makes it again and the others are given it as it was. Where there is none yet each makes it, all
- * under the first one's stamp, so however many ask it is kept. What is made is kept only if
- * nothing ended it meanwhile, as what the platform owner does ends them all. */
+ * makes it again and the others are given it as it was. Where there is none yet, or only one so old
+ * that someone on it may be long gone, each makes it, all under the first one's stamp, so however
+ * many ask it is kept. What is made is kept only if nothing ended it meanwhile, as what the
+ * platform owner does ends them all. */
 async function boards(db: D1Database, wanted: Which[], now: number) {
   const keyOf = ({ of, period, game }: Which) => `${of} ${period} ${game}`;
   const { results } = await db
@@ -130,15 +133,15 @@ async function boards(db: D1Database, wanted: Which[], now: number) {
       const stamp = crypto.getRandomValues(new Uint32Array(1))[0]!;
       const making = await db
         .prepare(
-          `INSERT INTO boards (key, made_at, stamp) VALUES (?, ?, ?)
+          `INSERT INTO boards (key, made_at, stamp) VALUES (?1, ?2, ?3)
            ON CONFLICT DO UPDATE SET made_at=iif(data IS NULL, made_at, excluded.made_at),
-             stamp=iif(data IS NULL, stamp, excluded.stamp)
-           WHERE stamp IS ? OR data IS NULL
+             stamp=iif(data IS NULL, stamp, excluded.stamp), data=iif(made_at>?5, data, NULL)
+           WHERE stamp IS ?4 OR data IS NULL
            RETURNING stamp`,
         )
-        .bind(key, now, stamp, saved?.stamp ?? null)
+        .bind(key, now, stamp, saved?.stamp ?? null, now - STALE)
         .first<{ stamp: number }>();
-      if (saved && !making) return JSON.parse(saved.data) as Made;
+      if (saved && !making && saved.made_at > now - STALE) return JSON.parse(saved.data) as Made;
       const made = await make(db, which);
       if (making)
         await db
