@@ -68,9 +68,9 @@ test('nothing about a day gives its answer away before it is over', async () => 
 });
 
 test('no turn of a day gives away what is still to come', async () => {
-  const player = await makePlayer((await makeDsp()).id);
+  const { id } = await makeDsp();
   const day = '2030-01-10';
-  await player.today();
+  await (await makePlayer(id)).today();
   const { word } = await drawn<{ word: string }>('wordy', day);
   const { code } = await drawn<{ code: string }>('vault', day);
   const { colors } = await drawn<{ colors: { name: string; hex: string }[] }>('huey', day);
@@ -127,7 +127,8 @@ test('no turn of a day gives away what is still to come', async () => {
       },
     };
   expect(Object.keys(games).sort()).toEqual(Object.keys(DAILY).sort());
-  for (const [game, { move, turns, secret }] of Object.entries(games))
+  for (const [game, { move, turns, secret }] of Object.entries(games)) {
+    const player = await makePlayer(id);
     for (const [turn, sent] of turns.entries()) {
       const refused = await player.move(game, move, { day }, turn, {});
       const moved = await player.move(game, move, { day }, turn, sent);
@@ -135,6 +136,7 @@ test('no turn of a day gives away what is still to come', async () => {
       const said = JSON.stringify([refused, moved, (await player.today()).games[game]]);
       for (const each of secret(turn + 1)) expect(said).not.toContain(JSON.stringify(each));
     }
+  }
 });
 
 test('a finished day scores in its game and overall, for the day, the month and all time', async () => {
