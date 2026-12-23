@@ -363,7 +363,7 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
   if (!moved!.meta.changes) {
     await invitedTo(db, sent.code, sent.invite);
     await admit(db, dsp.id, username, player.id);
-    throw new Fault(player.role === 'owner' ? 'owner' : 'changed', 409);
+    throw new Fault('changed', 409);
   }
   if (username !== player.username) await doubt(db, player.id, username, now);
 }
