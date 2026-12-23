@@ -2,6 +2,7 @@ import categories from './categories/cover.svg';
 import huey from './huey/cover.svg';
 import pinCity from './pin_city/cover.svg';
 import slice from './slice/cover.svg';
+import stackUp from './stack_up/cover.svg';
 import vault from './vault/cover.svg';
 import wordy from './wordy/cover.svg';
 
@@ -23,6 +24,7 @@ export const GAMES: readonly Game[] = [
   { id: 'categories', name: 'Categories', color: '#5137ac', cover: categories },
   { id: 'slice', name: 'Slice', color: '#ff6f59', cover: slice },
   { id: 'pin_city', name: 'Pin City', color: '#0f7f5a', cover: pinCity },
+  { id: 'stack_up', name: 'Stack Up', color: '#ffc63d', cover: stackUp },
 ];
 
 /** The address a game is played at. */

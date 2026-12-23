@@ -1,6 +1,6 @@
 import type { AdminDsp, Dsp, Overview, Player, Report } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { DAILY } from '../games/servers.ts';
+import { ANYTIME, DAILY, isGame } from '../games/servers.ts';
 import { coded } from './accounts.ts';
 import { dayAt } from './clock.ts';
 import { Fault } from './fault.ts';
@@ -84,7 +84,8 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
       .bind(JSON.stringify(Object.keys(DAILY).filter((game) => DAILY[game]!.once))),
     db.prepare(
       `SELECT report.id, report.kind, report.detail, dsps.id AS dsp, dsps.code, dsps.name,
-         player.id AS player, player.username, record.perfect AS days
+         player.id AS player, player.username, record.perfect AS days, report.points,
+         report.seconds
        FROM reports report LEFT JOIN players player ON player.id=report.player
        JOIN dsps ON dsps.id=coalesce(player.dsp, report.dsp)
        LEFT JOIN records record ON record.player=player.id AND record.game=report.detail
@@ -102,11 +103,11 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
       waiting: !verified && declined === null && dsp.players >= ENOUGH,
       wanted: wanted ? (JSON.parse(wanted) as Dsp) : null,
     })),
-    games: Object.entries(DAILY).map(([game, { once }]) => ({
+    games: Object.keys({ ...DAILY, ...ANYTIME }).map((game) => ({
       game,
       shown: !off.includes(game),
       played: counted(played!, game),
-      left: once ? counted(left!, game) : null,
+      left: DAILY[game]?.once ? counted(left!, game) : null,
     })),
     reports: (reports!.results as unknown as ReportRow[]).map(({ dsp, code, name, ...report }) => ({
       ...report,
@@ -188,7 +189,7 @@ export async function recode(db: D1Database, id: unknown, sent: Sent, now: numbe
 
 /** Shows a game, or hides it. */
 export async function show(db: D1Database, game: string, { shown }: Sent, now: number) {
-  if (!Object.hasOwn(DAILY, game)) throw new Fault('not_found', 404);
+  if (!isGame(game)) throw new Fault('not_found', 404);
   const write =
     shown === true
       ? 'DELETE FROM hidden WHERE game=?'
@@ -211,19 +212,22 @@ export async function settle(db: D1Database, id: unknown, { remove }: Sent, now:
   if (report.kind !== 'scores' || remove !== true) return void (await end.run());
   const { player, game } = report;
   const each = (statement: string) => db.prepare(statement).bind(player, game);
+  const scores = Object.hasOwn(ANYTIME, game)
+    ? [each('DELETE FROM scores WHERE player=?1 AND game=?2')]
+    : ['scores', 'moved'].flatMap((table) => [
+        // Out of the overall score first, while there is something to say how much.
+        each(
+          `UPDATE ${table} SET points=${table}.points-gone.share, share=${table}.share-gone.share
+           FROM (SELECT * FROM ${table} WHERE player=?1 AND game=?2) gone
+           WHERE ${table}.player=?1 AND ${table}.game='${OVERALL}' AND ${table}.period=gone.period
+             ${table === 'moved' ? 'AND moved.dsp=gone.dsp' : ''}`,
+        ),
+        each(
+          `DELETE FROM ${table} WHERE player=?1 AND (game=?2 OR (game='${OVERALL}' AND points<=0))`,
+        ),
+      ]);
   await db.batch([
-    // Out of the overall score first, while there is something to say how much.
-    ...['scores', 'moved'].flatMap((table) => [
-      each(
-        `UPDATE ${table} SET points=${table}.points-gone.share, share=${table}.share-gone.share
-         FROM (SELECT * FROM ${table} WHERE player=?1 AND game=?2) gone
-         WHERE ${table}.player=?1 AND ${table}.game='${OVERALL}' AND ${table}.period=gone.period
-           ${table === 'moved' ? 'AND moved.dsp=gone.dsp' : ''}`,
-      ),
-      each(
-        `DELETE FROM ${table} WHERE player=?1 AND (game=?2 OR (game='${OVERALL}' AND points<=0))`,
-      ),
-    ]),
+    ...scores,
     each(
       `UPDATE records SET streak=0, best_streak=0, perfect=0, totals='{}'
        WHERE player=?1 AND game=?2`,

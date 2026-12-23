@@ -61,6 +61,17 @@ export interface Board {
   record: Standing;
 }
 
+/** A round of a game that is played at any time, as it is given to a player. */
+export interface Round {
+  /** What its chances come from, which names it. */
+  seed: number;
+}
+/** How a finished round went, with the next to play. */
+export interface Finished extends Round, Pick<Result, 'points' | 'rank' | 'places'> {
+  /** The most they ever scored. Their places are those of the most they did today. */
+  best: number;
+}
+
 /** Someone on a leaderboard. */
 export interface Row {
   /** Those level on points share it. */
@@ -84,6 +95,8 @@ export interface Leaderboard {
 export interface Today {
   me: Player;
   games: Record<string, Board>;
+  /** The games that are played at any time, each with the player's best, 0 before there is one. */
+  bests: Record<string, number>;
   team: Row[];
 }
 
@@ -134,8 +147,11 @@ export interface Report {
   username: string | null;
   /** The game, or the address of who says the DSP is theirs. */
   detail: string;
-  /** For `scores`, how many days in a row were perfect. */
+  /** For `scores` in a daily game, how many days in a row were perfect. */
   days: number | null;
+  /** For `scores` in any other, what the round scored and how long it took. */
+  points: number | null;
+  seconds: number | null;
 }
 /** Everything the platform owner looks after. */
 export interface Overview {

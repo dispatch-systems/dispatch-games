@@ -1,5 +1,6 @@
 import type { Dsp, Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
+import { ANYTIME } from '../games/servers.ts';
 import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
@@ -343,7 +344,7 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
 
 /** Moves a player to the DSP whose invite they have, which may be the one they were removed from:
  * an invite lets anyone in. They join it now. Their scores go along, and what they earned for the
- * DSP they leave stays in its total. */
+ * DSP they leave stays in its total, which a game played at any time has no part in. */
 export async function move(db: D1Database, player: Player, sent: Sent, now: number) {
   const dsp = await invitedTo(db, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
@@ -371,9 +372,10 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
              ) GROUP BY period, game
            ) before USING (period, game)
            WHERE player=?1 AND scores.points>before.points AND changes()=1
+             AND game NOT IN (SELECT value FROM json_each(?3))
            ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
         )
-        .bind(player.id, player.dsp.id),
+        .bind(player.id, player.dsp.id, JSON.stringify(Object.keys(ANYTIME))),
     ]),
   );
   if (!moved!.meta.changes) {

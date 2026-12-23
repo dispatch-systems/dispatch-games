@@ -36,6 +36,7 @@ const player = (id: number): Player => ({
 const day = (id: number, wordy = board(0)): Today => ({
   me: player(id),
   games: { wordy },
+  bests: {},
   team: [],
 });
 
