@@ -6,7 +6,6 @@ import { Boards } from './pages/Boards.tsx';
 import { Front } from './pages/Front.tsx';
 import { Home, nextOf } from './pages/Home.tsx';
 import { Join } from './pages/Join.tsx';
-import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { isFramed, tellAt } from './frame.ts';
 import { afterPaint } from './paint.ts';
@@ -24,12 +23,14 @@ const LATER = {
   invite: () => import('./pages/InviteTeam.tsx'),
   forgot: () => import('./pages/Forgot.tsx'),
   removed: () => import('./pages/Removed.tsx'),
+  reset: () => import('./pages/Reset.tsx'),
 };
 const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
 const Arrive = lazy(() => part(() => import('./pages/Arrive.tsx')));
 const Claim = lazy(() => part(LATER.claim));
 const Forgot = lazy(() => part(LATER.forgot));
 const Removed = lazy(() => part(LATER.removed));
+const Reset = lazy(() => part(LATER.reset));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
 const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);

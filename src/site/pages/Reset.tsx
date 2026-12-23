@@ -7,7 +7,7 @@ import { DspChip, Solo } from '../ui/Solo.tsx';
 import { Unreachable } from '../ui/Unreachable.tsx';
 
 /** Where a reset link leads: a new password, for whoever a manager made it for. */
-export function Reset({ token }: { token: string }) {
+export default function Reset({ token }: { token: string }) {
   const path = resetAt(token);
   const { answer, failed, again } = useAsked<{ username: string; code: string; name: string }>(
     path,
