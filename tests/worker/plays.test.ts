@@ -224,18 +224,23 @@ test('the database is a trip away, made once for the day and twice for a move', 
     vi.spyOn(DB, 'batch'),
     ...(['all', 'first', 'run'] as const).map((name) => vi.spyOn(alone, name)),
   ];
+  /** How many statements went along on each trip. */
   const trips = async (asking: Promise<unknown>) => {
     await asking;
-    const count = spies.reduce((sum, { mock }) => sum + mock.calls.length, 0);
+    const [batches, ...singles] = spies.map(({ mock }) => mock.calls);
+    const asked = [
+      ...batches!.map(([statements]) => (statements as unknown[]).length),
+      ...singles.flat().map(() => 1),
+    ];
     for (const spy of spies) spy.mockClear();
-    return count;
+    return asked;
   };
-  expect(await trips(player.today())).toBe(1);
+  expect(await trips(player.today())).toEqual([6]);
   const board = games.wordy!;
   const wrong = word === 'crane' ? 'slate' : 'crane';
-  expect(await trips(player.move('wordy', 'guess', board, 0, { word: wrong }))).toBe(2);
-  expect(await trips(player.move('wordy', 'guess', board, 1, { word }))).toBe(2);
-  expect(await trips(player.get('/api/boards/all/wordy/today'))).toBe(1);
+  expect(await trips(player.move('wordy', 'guess', board, 0, { word: wrong }))).toEqual([2, 3]);
+  expect(await trips(player.move('wordy', 'guess', board, 1, { word }))).toEqual([2, 7]);
+  expect(await trips(player.get('/api/boards/all/wordy/today'))).toEqual([3]);
   for (const spy of spies) spy.mockRestore();
 });
 
