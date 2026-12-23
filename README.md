@@ -1,0 +1,54 @@
+# Dispatch Games
+
+Games for the people who work at delivery companies, played against their own team and everyone
+else's. The site is one Cloudflare Worker: files the browser loads, and a small API with a D1
+database behind it.
+
+| Directory     | Holds                                                            |
+| ------------- | ---------------------------------------------------------------- |
+| `src/games/`  | The games, a folder each, and `index.ts`, which lists them       |
+| `src/site/`   | The pages around them, in React                                  |
+| `src/worker/` | The API, every address under `/api/`                             |
+| `migrations/` | The database, a file for each change to it                       |
+| `tests/`      | `worker/` runs in Cloudflare's own runtime, and the rest in Node |
+| `tooling/`    | What the build and the checks use                                |
+
+`cloudflare.config.ts` says what the Worker is given, and `vite.config.ts` how it is built.
+
+## Working on it
+
+Node 26 (`.node-version`), then:
+
+```sh
+npm ci
+npm run dev     # the site on this machine, with a database of its own
+npm run check   # everything a pull request has to pass
+```
+
+A change is a pull request into `dev`, squashed. `dev` is the test site and `main` the live one,
+and a release is `dev` merged into `main`. Cloudflare builds and deploys each as it changes.
+
+A migration that has been deployed is never edited: a change to a table is a new file.
+
+## What a visit costs
+
+Files are free to serve and the API is not, so a game asks the server only for what it can't know.
+`npm run sizes` holds the first visit to 90 KB.
+
+## The lists
+
+What the daily games are made from, such as the words and puzzles still to come, is kept out of
+this repository and written to the database from a private one.
+
+## License
+
+Copyright 2026 Dillon Lillehaug. Dispatch Games is source-available under the Functional Source
+License, version 1.1, with Apache 2.0 as its future license ([LICENSE](LICENSE)). Anyone may use,
+change and share it, including running it for their own business, but not offer it or anything
+built from it to others as a competing commercial product or service, hosted or not. Two years
+after each version is released, that version is also available under the Apache License 2.0.
+
+The typeface is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the
+[SIL Open Font License](src/site/font/OFL.txt). The map in Pin City is drawn from
+[us-atlas](https://github.com/topojson/us-atlas) (ISC), which is made from the Census Bureau's
+boundaries.

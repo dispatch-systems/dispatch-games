@@ -1,0 +1,11 @@
+node_modules/
+.cloudflare/
+.dev.vars*
+.env
+.env.*
+*.sqlite*
+*.key
+*.pem
+*.log
+*.tsbuildinfo
+.DS_Store

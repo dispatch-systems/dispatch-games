@@ -1,0 +1,49 @@
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./font/bricolage-grotesque.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #16131f);
+  --ink: light-dark(#15151d, #f6f4fb);
+  --focus: light-dark(#5137ac, #b9a6ff);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    500 16px/1.4 'Bricolage Grotesque',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1 {
+  margin: 0;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+img {
+  display: block;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

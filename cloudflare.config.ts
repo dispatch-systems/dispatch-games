@@ -1,0 +1,38 @@
+import { bindings, defineConfig } from 'cf/config';
+import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
+
+// One Worker serves the whole site: the files Vite builds, which cost nothing to serve, and the
+// API in src/worker/, which alone runs code. Every address but the API's gets the page.
+//
+// The local database's ID, as `npm run dev` names it: Cloudflare has none by it.
+const LOCAL = '10ca1000-0000-4000-8000-000000000000';
+
+// The mode picks the site: `dev` is the test site, and a build without one is the live site. Each
+// has a database of its own.
+const databases: Record<string, Parameters<typeof bindings.d1>[0]> = {
+  dev: { id: '9e313540-dd8d-402d-86ad-b429a162af57' },
+  // The live site's isn't made yet, so it has no ID and a deploy of it fails.
+  production: { name: 'dispatch-games' },
+  // On this machine alone: `npm run dev`, and the tests.
+  development: { id: LOCAL },
+  test: { id: LOCAL },
+};
+
+export default defineConfig(({ mode }) => ({
+  worker: {
+    name: mode === 'dev' ? 'dispatch-games-dev' : 'dispatch-games',
+    entrypoint,
+    compatibilityDate: '2026-12-17',
+    assets: {
+      notFoundHandling: 'single-page-application',
+      runWorkerFirst: ['/api/*'],
+    },
+    // Its address is a domain of its own, set on Cloudflare.
+    workersDev: false,
+    previewUrls: false,
+    observability: { enabled: true },
+    env: {
+      DB: bindings.d1(databases[mode ?? 'production']),
+    },
+  },
+}));

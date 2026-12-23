@@ -1,0 +1,60 @@
+.front {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.front-wall {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  /* Under the name's rounded corners. */
+  margin-bottom: -44px;
+}
+
+.front-wall div {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding-bottom: 44px;
+}
+
+.front-wall img {
+  width: 112%;
+}
+
+.front-name {
+  position: relative;
+  padding: 54px max(48px, calc((100% - 1500px) / 2));
+  border-radius: 44px 44px 0 0;
+  background: var(--bg);
+}
+
+.front-name h1 {
+  font-size: 104px;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+}
+
+@media (max-width: 720px) {
+  .front-wall {
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: -32px;
+  }
+
+  .front-wall div {
+    padding: 0;
+  }
+
+  .front-wall img {
+    width: 100%;
+  }
+
+  .front-name {
+    padding: 34px 24px 40px;
+    border-radius: 32px 32px 0 0;
+  }
+
+  .front-name h1 {
+    font-size: 54px;
+  }
+}
