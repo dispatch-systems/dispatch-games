@@ -36,7 +36,7 @@ const player = (id: number): Player => ({
 const day = (id: number, wordy = board(0)): Today => ({
   me: player(id),
   games: { wordy },
-  bests: {},
+  bests: { stack_up: 0 },
   team: [],
 });
 
@@ -75,14 +75,15 @@ const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.
 async function open(cookie = 'signed-in=1', build = '/assets/index-a1.js') {
   page.cookie = cookie;
   vi.resetModules();
-  const [session, answers, shown, entering] = await Promise.all([
+  const [session, rounds, answers, shown, entering] = await Promise.all([
     import('../../src/site/session.ts'),
+    import('../../src/site/play/rounds.ts'),
     import('../../src/site/answers.ts'),
     import('../../src/site/asked.ts'),
     import('../../src/site/entering.ts'),
   ]);
   session.begin(build);
-  return { ...session, ...answers, ...shown, ...entering };
+  return { ...session, ...rounds, ...answers, ...shown, ...entering };
 }
 /** The same, with a player's day on it. */
 async function openAs(id: number) {
@@ -620,4 +621,60 @@ test('the API’s own failure is as good as no answer, as what was sent may have
   const isRefusal = again.catch((failure: unknown) => failure instanceof Refusal);
   await asked('/games/wordy/guess').answer({ error: 'internal' }, 500);
   expect(await isRefusal).toBe(false);
+});
+
+/** A round of Stack Up that is over, and what the API says of it. */
+const ROUND = { seed: 5, sent: { drops: [1200] }, points: 34 };
+const FINISH = '/rounds/stack_up/finish';
+const finished = (best: number) => ({ points: 34, best, rank: 1, places: null, seed: 6 });
+/** The best the browser has for whoever's day it has. */
+const theirBest = () => (JSON.parse(kept.get('today')!) as Today).bests.stack_up;
+
+test('a round is kept until the API answers for it, and sent when the site is opened again', async () => {
+  const site = await openAs(1);
+  site.keepRound('stack_up', 1, ROUND);
+  const lost = failure(site.settle('stack_up', 1));
+  await asked(FINISH).fail();
+  expect(await lost).toBe('Failed to fetch');
+  // Asked for too much, or signed out by another tab, it is still theirs.
+  for (const code of ['too_many', 'signed_out']) {
+    const again = await openAs(1);
+    const refused = failure(again.settle('stack_up', 1));
+    await asked(FINISH).answer({ error: code }, 400);
+    expect(await refused).toBe(code);
+  }
+  const last = await openAs(1);
+  const came = last.settle('stack_up', 1);
+  await asked(FINISH).answer(finished(41));
+  expect(await came).toMatchObject({ best: 41, seed: 6 });
+  expect(theirBest()).toBe(41);
+  expect(await last.settle('stack_up', 1)).toBeUndefined();
+  expect(waiting).toEqual([]);
+});
+
+test('a round is not sent for another player', async () => {
+  (await openAs(1)).keepRound('stack_up', 1, ROUND);
+  const site = await openAs(2);
+  expect(await site.settle('stack_up', 2)).toBeUndefined();
+  expect(waiting).toEqual([]);
+});
+
+test('a round that cannot count is let go, and the best is again what the API has', async () => {
+  const site = await openAs(1);
+  site.keepRound('stack_up', 1, ROUND);
+  const came = site.settle('stack_up', 1);
+  await asked(FINISH).answer({ error: 'not_held' }, 409);
+  expect(await came).toBe('refused');
+  await asked('/today').answer({ ...day(1), bests: { stack_up: 20 } });
+  expect(theirBest()).toBe(20);
+  expect(await (await openAs(1)).settle('stack_up', 1)).toBeUndefined();
+});
+
+test('a round shows its score as the best only where it is one', async () => {
+  const site = await open();
+  await asked('/today').answer({ ...day(1), bests: { stack_up: 20 } });
+  site.beat('stack_up', 34);
+  expect(theirBest()).toBe(34);
+  site.beat('stack_up', 12);
+  expect(theirBest()).toBe(34);
 });

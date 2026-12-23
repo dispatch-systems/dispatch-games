@@ -47,6 +47,30 @@ it sizes itself by. What more than one game draws is in `src/games/shared/`.
 A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
 from the list items used least.
 
+## A game played at any time
+
+It is played in rounds, one after another, and a player's best counts for the day, the month and
+all time. It has a daily game's folder and line in `index.ts`, and less of a server: `server.ts` is
+one function (`src/games/anytime.ts`), which is given what a round was made from and what was sent
+of it, and says what it scored, how long it took and whether only a machine would score so.
+`src/games/servers.ts` lists it under `ANYTIME`, and the site and the API have the rest: rounds,
+bests, boards, sharing and reports.
+
+A player holds one round of each game, a number from the API that everything left to chance in it
+is made from. `finish` sends it back with how it was played, and is answered with what it scored
+and the next one, so playing again waits for nothing. A round counts once, on the day the API hears
+of it, and can't have been played for longer than the player has held it. The browser keeps one
+that got no answer and sends it again.
+
+Stack Up sends when each crate was dropped, and the server plays it again by the same `rules.ts`.
+Its rules are in whole numbers, so both come to the same score. A game that can't be played again
+sends its points and its time in place of its moves. Its `server.ts` then refuses more points than
+can be scored in that time, which can't be longer than the round was held. What is left to cheat
+with is a very good score, and `machine` puts that on the platform owner's list.
+
+`screens.tsx` exports `AnytimeScreens` (`src/games/screens.ts`): the round while it is played and
+once it is over, how to play, and what is shared.
+
 ## Accounts
 
 Every player belongs to a DSP and signs in with its short code, a username and a password.
@@ -60,7 +84,8 @@ for, named when it is built. Without one it sends none.
 
 A player's own DSP sees them as they are. The boards other DSPs see hold verified DSPs alone, and
 each is made at most once a minute, whoever looks, and an all-time one every five. A DSP's own
-score is the average of its best five players.
+score is the average of its best five players. Overall, and the board of DSPs, count the daily games
+alone.
 
 The platform owner verifies DSPs, hides games and answers reports at `/admin`. `npm run admin`
 prints a link that lets them in once.

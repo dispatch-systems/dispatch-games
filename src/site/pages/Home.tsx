@@ -1,6 +1,7 @@
 import { addressOf, GAMES, type Game } from '../../games/index.ts';
 import type { Leaderboard, Row, Today } from '../../api.ts';
 import { Link } from '../route.tsx';
+import { num } from '../say.ts';
 import { useToday } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
 import { Ring } from '../ui/Ring.tsx';
@@ -20,10 +21,14 @@ export function nextOf(today: Today): Game | undefined {
   return left.sort((a, b) => progress(b) - progress(a))[0];
 }
 
+/** The games that are played at any time and are shown, in their order. */
+export const anytime = ({ bests }: Today) => GAMES.filter(({ id }) => id in bests);
+
 /** The day: the next game, all of them, and how the DSP is doing. */
 export function Home() {
   const today = useToday();
   const next = nextOf(today);
+  const others = anytime(today);
   return (
     <Page at="/" className="home">
       {next ? (
@@ -46,6 +51,20 @@ export function Home() {
           <Ring key={game.id} game={game} board={today.games[game.id]!} />
         ))}
       </div>
+      {others.length > 0 && (
+        <section className="others">
+          <h2>Games</h2>
+          <div>
+            {others.map((game) => (
+              <Link key={game.id} to={addressOf(game)}>
+                <img src={game.cover} alt="" style={{ background: game.color }} />
+                <strong>{game.name}</strong>
+                {!!today.bests[game.id] && <small>Best {num(today.bests[game.id]!)}</small>}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="peek">
         <h2>My DSP today</h2>
         <Standings {...peek(today.team)} />

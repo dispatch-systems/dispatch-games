@@ -9,6 +9,7 @@ import { Join } from './pages/Join.tsx';
 import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { signedInAs } from './kept.ts';
 import { afterPaint } from './paint.ts';
 import { part } from './part.ts';
 import { Elsewhere, usePath } from './route.tsx';
@@ -23,7 +24,9 @@ const LATER = {
   claim: () => import('./pages/Claim.tsx'),
   invite: () => import('./pages/InviteTeam.tsx'),
   forgot: () => import('./pages/Forgot.tsx'),
+  anytime: () => import('./play/Anytime.tsx'),
 };
+const Anytime = lazy(() => part(LATER.anytime));
 const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
 const Claim = lazy(() => part(LATER.claim));
 const Forgot = lazy(() => part(LATER.forgot));
@@ -35,6 +38,13 @@ async function allAhead(next?: string) {
   if (next) await ahead(() => loadScreens(next));
   for (const { id } of GAMES) void ahead(() => loadScreens(id));
   for (const page of Object.values(LATER)) void ahead(page);
+  // A round the API never answered for, as where the page was closed without a connection.
+  const by = signedInAs();
+  if (by)
+    void ahead(async () => {
+      const { settle } = await import('./play/rounds.ts');
+      return Promise.all(GAMES.map(({ id }) => settle(id, by)));
+    });
 }
 
 /** The pages of whoever is signed in, by their addresses. */
@@ -86,10 +96,11 @@ export function App() {
     return <SignIn key={first} code={own ? undefined : first} />;
   }
   const Page = PAGES[first];
+  const Playing = game && game.id in session.today.bests ? Anytime : Play;
   return (
     // Nothing on a page is left there for someone else.
     <Fragment key={whose(session.today.me)}>
-      {game ? <Play key={game.id} id={game.id} /> : Page ? <Page /> : <Home />}
+      {game ? <Playing key={game.id} id={game.id} /> : Page ? <Page /> : <Home />}
       {!game && !Page && <Elsewhere to="/" />}
     </Fragment>
   );
