@@ -7,7 +7,7 @@ import type { SliceBoard } from './server.ts';
 
 /** The day's cuts, one of them large. */
 export const Review = ({ board: { rounds } }: Given<SliceBoard>) => (
-  <div className="slice slice-review">
+  <div className="slice slice-review on-light">
     <Rounds
       rounds={rounds}
       name={(round, at) => {

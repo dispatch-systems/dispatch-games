@@ -7,6 +7,22 @@
 
 :root {
   color-scheme: light dark;
+}
+
+/* A part of a page that is dark or light whatever the rest is. */
+.on-dark {
+  color-scheme: dark;
+}
+
+.on-light {
+  color-scheme: light;
+}
+
+/* Those parts read each color again: for browsers without `light-dark()`, the build has it picked
+   where it is written, not where it is used. */
+:root,
+.on-dark,
+.on-light {
   --bg: light-dark(#fff, #16131f);
   /* What lies over the page: a sheet, and what a step of it lies on. */
   --over: light-dark(#fff, #241f33);

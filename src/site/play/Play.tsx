@@ -118,7 +118,7 @@ function Day({ game, board }: { game: Game; board: Board }) {
         </div>
       ) : (
         <div className="over">
-          <section className="review" style={{ background: game.color }}>
+          <section className="review on-dark" style={{ background: game.color }}>
             <Review {...given} />
           </section>
           <Result game={game} board={board} share={() => setOpen('share')} />
