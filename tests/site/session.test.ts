@@ -858,6 +858,22 @@ describe('in a dashboard', () => {
     expect(site.isShown()).toEqual({ is: 'admin' });
   });
 
+  test('its steps are told to the dashboard, which keeps them and says where Back leads', async () => {
+    vi.stubGlobal('scrollY', 0);
+    await openIn();
+    await tells({ who: MARIA });
+    const { go } = await import('../../src/site/route.tsx');
+    heardBy = [];
+    go('/wordy');
+    expect(heardBy).toEqual([[{ to: '/wordy', back: false }, ADDRESS]]);
+    expect(location.pathname).toBe('/wordy');
+    // Where it is sent is a step the dashboard has, and one in another's place is none.
+    await tells({ go: '/claim' });
+    go('/', { instead: true });
+    expect(location.pathname).toBe('/');
+    expect(heardBy).toHaveLength(1);
+  });
+
   test('it is light or dark as the dashboard is, from the start the next time', async () => {
     await openIn();
     await tells({ who: MARIA, theme: 'dark' });

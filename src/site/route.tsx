@@ -6,10 +6,13 @@ import {
   type ComponentProps,
   type MouseEvent,
 } from 'react';
+import { isFramed, tellStep, whenSent } from './frame.ts';
 
 const moved = new EventTarget();
 /** Whether the page on its way is new, not one the browser went back to and puts where it was. */
 let fresh = false;
+/** How far down each page was when it was left. In a frame the browser doesn't put it back there. */
+const left = new Map<string, number>();
 
 /** The page's address, as its parts. The page before stays up until the next is loaded. */
 export function usePath() {
@@ -38,6 +41,7 @@ export function usePath() {
   // Not before, which would show the top of the one it leaves.
   useLayoutEffect(() => {
     if (fresh) scrollTo(0, 0);
+    else if (isFramed) scrollTo(0, left.get(path) ?? 0);
     fresh = false;
   }, [path]);
   return path.split('/').filter(Boolean);
@@ -46,9 +50,22 @@ export function usePath() {
 /** The page of the site that the browser's Back leads to from this one. */
 const cameFrom = () => (history.state as { from?: string } | null)?.from;
 
+/** Puts another page in place of this one. */
+function turn(to: string, isNew: boolean) {
+  left.set(location.pathname, scrollY);
+  history.replaceState(null, '', to);
+  fresh = isNew;
+  moved.dispatchEvent(new Event('moved'));
+}
+if (isFramed) whenSent((to) => turn(to, false));
+
 /** Goes to another page of the site, `instead` of this one where Back shouldn't come here. */
 export function go(to: string, { instead = false } = {}) {
   if (to === location.pathname) return;
+  if (isFramed) {
+    if (!instead) tellStep(to);
+    return turn(to, true);
+  }
   if (instead) history.replaceState({ from: cameFrom() }, '', to);
   else history.pushState({ from: location.pathname }, '', to);
   fresh = true;
@@ -57,7 +74,10 @@ export function go(to: string, { instead = false } = {}) {
 
 /** Goes to the page before this one, which the browser's own Back then doesn't lead here from. */
 function goBack(to: string) {
-  if (cameFrom() === to) history.back();
+  if (isFramed) {
+    tellStep(to, true);
+    turn(to, false);
+  } else if (cameFrom() === to) history.back();
   else go(to, { instead: true });
 }
 
