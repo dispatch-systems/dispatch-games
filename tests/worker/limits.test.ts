@@ -69,13 +69,24 @@ test('of a body that is too long the rest is never read', async () => {
   expect(given).toBeLessThan(5);
 });
 
-test('a player stays signed in with their last twenty browsers', async () => {
+test('a player stays signed in with their last hundred browsers', async () => {
   const player = await makePlayer((await makeDsp()).id);
   const known = { id: player.id, password: '' };
-  for (let i = 1; i < 20; i++) await signIn(DB, known, Date.now() + i);
+  for (let i = 1; i < 100; i++) await signIn(DB, known, Date.now() + i);
   expect((await player.get('/api/today')).status).toBe(200);
-  await signIn(DB, known, Date.now() + 20);
+  await signIn(DB, known, Date.now() + 100);
   expect((await player.get('/api/today')).status).toBe(401);
+});
+
+test('a phone in use stays signed in beside a browser that forgets each day', async () => {
+  const phone = await makePlayer((await makeDsp()).id);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  for (let day = 0; day < 40; day++) {
+    vi.setSystemTime(Date.now() + 86_400_000);
+    await signIn(DB, { id: phone.id, password: '' }, Date.now());
+    expect((await phone.get('/api/today')).status, `day ${day}`).toBe(200);
+  }
+  vi.useRealTimers();
 });
 
 test('a DSP has five hundred players, and as many again removed from it', async () => {

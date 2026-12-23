@@ -10,8 +10,9 @@ const DAY = 86_400_000;
 const LASTS = 400;
 /** How long before a sign-in in use is put off to last that long again. */
 const RENEW = 30 * DAY;
-/** The most browsers a player is signed in with. One more signs out the one longest unused. */
-const MOST = 20;
+/** The most browsers a player is signed in with. One more signs out the one renewed the longest ago,
+ * which may be in use, so it is more than anyone signs in with between two renewals. */
+const MOST = 100;
 
 /** A cookie for a browser to hold for some seconds. */
 export const cookie = (name: string, value: string, seconds: number) =>
