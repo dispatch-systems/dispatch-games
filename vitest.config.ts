@@ -1,14 +1,19 @@
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
+import { shortWords } from './tooling/words.ts';
 
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'node', include: ['tests/{,games/,site/}*.test.ts'] } },
+      {
+        plugins: [shortWords()],
+        test: { name: 'node', include: ['tests/{,games/,site/}*.test.ts'] },
+      },
       {
         // The Worker's, run in Cloudflare's own runtime with a database of its own.
         define: { VERSION: JSON.stringify('test') },
         plugins: [
+          shortWords(),
           cloudflareTest(async () => ({
             config: true,
             miniflare: { bindings: { MIGRATIONS: await readD1Migrations('migrations') } },
