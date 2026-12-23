@@ -100,7 +100,7 @@ test('a finished day scores in its game and overall, for the day, the month and 
       { period, game: 'wordy', points: 4, share: 67 },
     ]),
   );
-  expect((await player.today()).games.wordy).toEqual(board);
+  expect(await player.today()).toMatchObject({ games: { wordy: board }, team });
 });
 
 test('days finished in a row make a streak, a miss among them, and a day off ends it', async () => {
@@ -181,6 +181,32 @@ test('of the same last move sent many times at once, one is kept and scored', as
   expect(sent.map(({ status }) => status).sort()).toEqual([200, ...Array<number>(7).fill(409)]);
   const { record } = (await player.today()).games.vault!;
   expect(record).toMatchObject({ played: 1, streak: 1, points: 10, totals: { opened: 1 } });
+});
+
+test('a day drawn many times at once is one day, and counts what it used once', async () => {
+  const left = "FROM lists WHERE game='wordy' AND retired=0 ORDER BY uses, item";
+  const { results } = await DB.prepare(`SELECT item ${left}`).all<{ item: string }>();
+  // One word left, which every draw is given.
+  await DB.prepare("UPDATE lists SET uses=5 WHERE game='wordy' AND item<>?")
+    .bind(results[0]!.item)
+    .run();
+  const player = await makePlayer((await makeDsp()).id);
+  at('2030-04-01');
+  const days = await Promise.all(Array.from({ length: 5 }, () => player.today()));
+  expect(new Set(days.map(({ games }) => JSON.stringify(games))).size).toBe(1);
+  const { uses } = (await DB.prepare('SELECT uses FROM lists WHERE item=?')
+    .bind(results[0]!.item)
+    .first<{ uses: number }>())!;
+  expect(uses).toBe(1);
+});
+
+test('a finish that arrives after the next day is over leaves that one as it is', async () => {
+  const player = await makePlayer((await makeDsp()).id);
+  await wordy(player, '2030-04-11', 0);
+  await wordy(player, '2030-04-10', 0);
+  at('2030-04-11');
+  const { record } = (await player.today()).games.wordy!;
+  expect(record).toMatchObject({ played: 2, streak: 1, points: 12 });
 });
 
 test('a color is reported after the palette is over, and scores nothing again', async () => {

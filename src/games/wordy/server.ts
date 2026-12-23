@@ -1,6 +1,7 @@
 import type { Daily } from '../daily.ts';
 import { Refused } from '../refused.ts';
-import { GUESSES, LETTERS, marks, points, type Mark } from './rules.ts';
+import guesses from './guesses.txt?raw';
+import { GUESSES, marks, points, type Mark } from './rules.ts';
 
 type Day = { word: string };
 type Play = { guesses: string[] };
@@ -12,6 +13,9 @@ export interface WordyBoard {
   outcome: 'playing' | 'solved' | 'missed';
   answer: string | null;
 }
+
+/** The words a guess may be. The page knows them too, and sends no other. */
+const WORDS = new Set(guesses.trim().split('\n'));
 
 const outcome = ({ guesses }: Play, { word }: Day) => {
   if (guesses.at(-1) === word) return 'solved';
@@ -26,10 +30,8 @@ export const wordy: Daily<Day, Play> = {
   },
   start: { guesses: [] },
   moves: {
-    // Whether it is a word is checked before it is sent: a guess that isn't only wastes a turn.
     guess({ guesses }, { word }) {
-      if (typeof word !== 'string' || word.length !== LETTERS || !/^[a-z]+$/.test(word))
-        throw new Refused('not_a_word');
+      if (typeof word !== 'string' || !WORDS.has(word)) throw new Refused('not_a_word');
       return { guesses: [...guesses, word] };
     },
   },

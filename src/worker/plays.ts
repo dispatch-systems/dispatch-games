@@ -114,7 +114,7 @@ export async function today(db: D1Database, player: Player, now: number) {
   });
   return {
     games: Object.fromEntries(boards) as Record<string, Board>,
-    team: mates!.results as Row[],
+    team: rows(mates!),
   };
 }
 
@@ -187,13 +187,14 @@ export async function move(
     ]);
     writes.push(
       // Every value is read as it was before: a streak is a day longer when the day before
-      // counted, and starts again otherwise.
+      // counted, and starts again otherwise. A finish sent at midnight that arrives after the
+      // next day's leaves that one's as it is.
       db
         .prepare(
           `UPDATE records SET finished=?2, totals=?6,
              streak=iif(finished=?5, streak+1, 1),
              best_streak=max(best_streak, iif(finished=?5, streak+1, 1))
-           WHERE player=?1 AND game=?3 AND ${made}`,
+           WHERE player=?1 AND game=?3 AND finished<?2 AND ${made}`,
         )
         .bind(...key, daysFrom(day, -1), list(rules.tally?.(totals, after, points) ?? totals)),
       db

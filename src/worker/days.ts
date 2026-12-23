@@ -50,10 +50,9 @@ async function draw(db: D1Database, game: string, day: string) {
     db
       .prepare(
         `UPDATE lists SET uses=uses+1
-         WHERE game=?1 AND item IN (SELECT value FROM json_each(?4))
-           AND EXISTS (SELECT 1 FROM days WHERE game=?1 AND day=?2 AND data=?3)`,
+         WHERE changes()=1 AND game=?1 AND item IN (SELECT value FROM json_each(?2))`,
       )
-      .bind(game, day, data, JSON.stringify(items)),
+      .bind(game, JSON.stringify(items)),
   ]);
 }
 
