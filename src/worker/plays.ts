@@ -157,16 +157,18 @@ export async function move(
   const key = [player.id, day, game, stamp] as const;
   // What follows from the move is written only if the move was: the stamp says it is this one.
   const made = 'EXISTS (SELECT 1 FROM plays WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?4)';
-  // The platform owner may have hidden the game since it was read.
-  const open = 'NOT EXISTS (SELECT 1 FROM hidden WHERE game=?3)';
+  const soFar = (kept!.results[0] as { totals: string } | undefined)?.totals ?? '{}';
+  // The platform owner may have hidden the game since it was read, or removed its scores.
+  const open = `NOT EXISTS (SELECT 1 FROM hidden WHERE game=?3)
+    AND coalesce((SELECT totals FROM records WHERE player=?1 AND game=?3), '{}')=?7`;
   const writes = row
     ? [
         db
           .prepare(
             `UPDATE plays SET play=?5, points=?6, stamp=?4
-             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?7 AND ${open}`,
+             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?8 AND ${open}`,
           )
-          .bind(...key, list(after), points, row.stamp),
+          .bind(...key, list(after), points, soFar, row.stamp),
       ]
     : [
         db
@@ -174,7 +176,7 @@ export async function move(
             `INSERT INTO plays (player, day, game, stamp, play, points)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${open} ON CONFLICT DO NOTHING`,
           )
-          .bind(...key, list(after), points),
+          .bind(...key, list(after), points, soFar),
         db
           .prepare(
             `INSERT INTO records (player, game, played) SELECT ?1, ?3, 1 WHERE ${made}
@@ -184,7 +186,6 @@ export async function move(
       ];
   const finished = points !== null && !over;
   if (finished) {
-    const soFar = (kept!.results[0] as { totals: string } | undefined)?.totals ?? '{}';
     const totals = JSON.parse(soFar) as Record<string, number>;
     const share = shareOf(game, points);
     const scores = periodsOf(day).flatMap((period) => [

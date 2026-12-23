@@ -172,6 +172,31 @@ test('three perfect days in a row are reported, and their scores can be removed'
   expect(wordy!.result).toMatchObject({ rank: null, places: null });
 });
 
+test('scores removed as another day is finished take the totals with them', async () => {
+  const { players } = await dspWith(1);
+  const [player] = players as [Browser];
+  const finish = async (day: string) => {
+    at(`${day}T20:00:00Z`);
+    await player.today();
+    return { day, turn: 0, code: (await drawn<{ code: string }>('vault', day)).code };
+  };
+  for (const day of ['2030-01-10', '2030-01-11', '2030-01-12'])
+    await player.post('/api/games/vault/guess', await finish(day));
+  const sent = await finish('2030-01-13');
+  const { me } = await player.today();
+  const { browser } = await platformOwner();
+  const [report] = (await overview(browser)).reports;
+  // The platform owner acts just after the player's record is read.
+  const removing = meanwhile(() =>
+    browser.post(`/api/admin/reports/${report!.id}`, { remove: true }),
+  );
+  await expect(
+    move(removing, me, { game: 'vault', name: 'guess' }, sent, Date.now()),
+  ).rejects.toMatchObject({ code: 'moved' });
+  const { board } = await player.move('vault', 'guess', sent, 0, sent);
+  expect(board.record).toMatchObject({ streak: 1, points: 10, totals: { opened: 1 } });
+});
+
 test('a reported username is changed or let be, and anyone can be let set a password', async () => {
   const { id, players } = await dspWith(2);
   const [owner, player] = players as [Browser, Browser];
