@@ -189,6 +189,7 @@ test('a move is shown unless the day went on without it, and none is lost to an 
 });
 
 test('at midnight the day is asked for until it comes, and its boards are forgotten', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
   const site = await openAs(1);
   site.keepUp();
   site.tell('/boards/all/overall/today', { rows: [] });
@@ -216,6 +217,43 @@ test('the DSP’s own board of the day is what the day last said of it', async (
   const team = [{ rank: 1, name: 'player1', sub: '', points: 80, me: true }];
   site.take('wordy', { board: board(1), team });
   expect(shown()).toEqual({ rows: team, mine: null });
+});
+
+test('pages ask for the next day apart, and at once where someone comes back to one', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const listening = vi.spyOn(page, 'addEventListener');
+  const tomorrow = day(1, board(0, '2030-01-11'));
+  /** A page a minute before midnight, and what has it looked at or not. */
+  const late = async () => {
+    vi.setSystemTime(MIDNIGHT - 60_000);
+    kept.clear();
+    (await openAs(1)).keepUp();
+    const [, look] = listening.mock.lastCall as unknown as [string, () => void];
+    return (hidden: boolean) => {
+      page.hidden = hidden;
+      look();
+    };
+  };
+  // One that is looked at asks within seconds.
+  await late();
+  await vi.advanceTimersByTimeAsync(60_000 + 9_999);
+  expect(waiting).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  await asked('/today').answer(tomorrow);
+  // One that isn't, within the hour.
+  (await late())(true);
+  await vi.advanceTimersByTimeAsync(60_000 + 30 * 60_000 - 1);
+  expect(waiting).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  await asked('/today').answer(tomorrow);
+  // Unless someone comes back to it before.
+  const hide = await late();
+  hide(true);
+  await vi.advanceTimersByTimeAsync(61_000);
+  hide(false);
+  await asked('/today').answer(tomorrow);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(waiting).toEqual([]);
 });
 
 /** The page of a DSP's players, whose roles are changed as an owner would. */

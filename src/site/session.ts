@@ -16,6 +16,9 @@ export type Session =
 const STALE = 10 * 60_000;
 /** How long after a day ends it is asked for the next, at first. */
 const SOON = 15_000;
+/** Over how long after a day ends pages ask for the next, as every one open would at once: those
+ * being looked at, and the others. */
+const SPREAD = { seen: 20_000, hidden: 60 * 60_000 };
 
 let session: Session = { is: 'unknown' };
 let loaded = 0;
@@ -173,13 +176,15 @@ export async function deleteWith(path: string, sent: object) {
 
 /** Reads the day again when it turns, and when someone comes back to it after a while. */
 export function keepUp() {
+  const place = Math.random();
   let timer: ReturnType<typeof setTimeout>;
   let wait = SOON;
   const next = () => {
     clearTimeout(timer);
     const board = session.is === 'player' && boardOf(session.today);
     if (!board) return;
-    const left = board.resetsAt - Date.now();
+    const spread = place * (document.hidden ? SPREAD.hidden : SPREAD.seen);
+    const left = board.resetsAt + spread - Date.now();
     if (left > 0) wait = SOON;
     timer = setTimeout(turn, Math.min(Math.max(left, wait), 2 ** 31 - 1));
   };
@@ -189,11 +194,15 @@ export function keepUp() {
     load().catch(next);
   };
   const back = () => {
+    next();
     if (document.hidden) return;
     // Another tab may have signed in, or out.
     const other = keptBy() !== left;
+    const ends = (session.is === 'player' && boardOf(session.today)?.resetsAt) || Infinity;
+    // A clock ahead of the day has read it after its end, and `turn` sees to that.
+    const over = loaded < ends && ends <= Date.now();
     const old = session.is === 'player' && Date.now() - loaded > STALE;
-    if (other || old || session.is === 'unknown') reload();
+    if (other || over || old || session.is === 'unknown') reload();
   };
   watching.add(next);
   next();
