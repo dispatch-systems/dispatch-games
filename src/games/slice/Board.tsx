@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { Line, Point } from './cut.ts';
 import { path, Pieces } from './Pieces.tsx';
 import { across, lengthOf, nudged } from './pieces.ts';
@@ -90,8 +91,10 @@ export function Board({
   function move(event: PointerEvent) {
     // Between a mouse's clicks nothing is held.
     const drawer = drawing?.mouse ? (held.current ?? event.pointerId) : held.current;
-    if (drawing && drawer === event.pointerId)
-      setDrawing({ ...drawing, line: [drawing.line[0], at(event)] });
+    if (!drawing || drawer !== event.pointerId) return;
+    const line: Line = [drawing.line[0], at(event)];
+    // In the frame of the move. React would leave it for the next.
+    flushSync(() => setDrawing({ ...drawing, line }));
   }
   function up(event: PointerEvent) {
     if (!drawing || held.current !== event.pointerId) return;
