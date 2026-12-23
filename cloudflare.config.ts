@@ -23,6 +23,8 @@ export default defineConfig(({ mode }) => ({
     name: mode === 'dev' ? 'dispatch-games-dev' : 'dispatch-games',
     entrypoint,
     compatibilityDate: '2026-12-17',
+    // For Node's scrypt, which passwords are kept by.
+    compatibilityFlags: ['nodejs_compat'],
     assets: {
       notFoundHandling: 'single-page-application',
       runWorkerFirst: ['/api/*'],
@@ -37,6 +39,12 @@ export default defineConfig(({ mode }) => ({
     observability: { enabled: true },
     env: {
       DB: bindings.d1(databases[mode ?? 'production']),
+      EMAIL: bindings.sendEmail(),
+      // The address codes are sent from, on a domain Cloudflare sends email for. Without one the
+      // site sends none, and nobody can claim a DSP.
+      MAIL_FROM: bindings.text<string>(process.env.MAIL_FROM ?? ''),
+      // How often one address may ask for what needs no sign-in.
+      ANYONE: bindings.rateLimit({ namespace: '7101', simple: { limit: 100, period: 60 } }),
     },
   },
 }));

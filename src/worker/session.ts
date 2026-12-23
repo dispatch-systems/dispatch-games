@@ -7,6 +7,8 @@ export interface Player {
   dsp: number;
   username: string;
   role: 'owner' | 'manager' | 'player';
+  /** Removed from the DSP, and signed in only to move to another or to go. */
+  removed: boolean;
 }
 
 const COOKIE = '__Host-session';
@@ -18,6 +20,8 @@ const RENEW = 30 * DAY;
 
 const cookie = (value: string, days: number) =>
   `${COOKIE}=${value}; Path=/; Max-Age=${days * 86_400}; HttpOnly; Secure; SameSite=Lax`;
+/** Ends the browser's own copy. */
+export const NO_COOKIE = cookie('', 0);
 
 function held(request: Request) {
   const cookies = (request.headers.get('cookie') ?? '').split('; ');
@@ -41,15 +45,27 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
   const key = await digest(value);
   const row = await db
     .prepare(
-      `SELECT player.id, player.dsp, player.username, player.role, session.renewed_at AS renewed
+      `SELECT player.id, player.dsp, player.username, player.role, player.removed_at AS removed,
+         session.renewed_at AS renewed
        FROM sessions session JOIN players player ON player.id=session.player
-       WHERE session.token=? AND session.renewed_at>? AND player.removed_at IS NULL`,
+       WHERE session.token=? AND session.renewed_at>?`,
     )
     .bind(key, now - LASTS * DAY)
-    .first<Player & { renewed: number }>();
+    .first<Omit<Player, 'removed'> & { removed: number | null; renewed: number }>();
   if (!row) throw new Fault('signed_out', 401);
-  const { renewed, ...player } = row;
+  const { renewed, removed, ...rest } = row;
+  const player: Player = { ...rest, removed: removed !== null };
   if (renewed > now - RENEW) return { player };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
   return { player, renew: cookie(value, LASTS) };
+}
+
+/** Signs this browser out. */
+export async function signOut(db: D1Database, request: Request) {
+  const value = held(request);
+  if (value)
+    await db
+      .prepare('DELETE FROM sessions WHERE token=?')
+      .bind(await digest(value))
+      .run();
 }

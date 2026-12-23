@@ -1,14 +1,20 @@
 import { Fault } from './fault.ts';
 
-const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 /** The most a request may say. The longest move says far less. */
 const MOST = 4096;
 
-export const json = (value: unknown, status = 200) =>
-  Response.json(value, { status, headers: HEADERS });
+export function json(value: unknown, { status = 200, cookie = '' } = {}) {
+  const headers = new Headers({
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  if (cookie) headers.set('set-cookie', cookie);
+  return Response.json(value, { status, headers });
+}
 
-/** A failure, by the name the site knows it by. */
-export const error = (name: string, status: number) => json({ error: name }, status);
+/** A failure, by the name the site knows it by, with what else it says. */
+export const error = (name: string, status: number, more?: object) =>
+  json({ error: name, ...more }, { status });
 
 /** What a request says, which is always an object. None of it is checked yet. */
 export async function body(request: Request): Promise<Record<string, unknown>> {

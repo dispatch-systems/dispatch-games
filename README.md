@@ -39,6 +39,15 @@ may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
 A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
 from the list items used least.
 
+## Accounts
+
+Every player belongs to a DSP and signs in with its short code, a username and a password.
+Whoever claims a DSP proves an email address first, and is its owner. The others join by its
+invite link. Only an owner's address is kept, and no name leaves the DSP.
+
+The site sends email from `MAIL_FROM`, an address on a domain the Cloudflare account sends email
+for, named when it is built. Without one it sends none.
+
 ## What a visit costs
 
 Files are free to serve and the API is not, so a game asks the server only for what it can't know.

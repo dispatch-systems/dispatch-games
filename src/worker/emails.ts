@@ -1,0 +1,68 @@
+import { dayAt } from './clock.ts';
+import { Fault } from './fault.ts';
+import { digest, token } from './tokens.ts';
+
+const MINUTE = 60_000;
+/** How long a code works, and how many wrong ones it takes. */
+const LASTS = 15 * MINUTE;
+const TRIES = 5;
+/** The most codes sent to one address in a day. */
+const A_DAY = 5;
+/** How long a proven address may be used for. */
+const PROVEN = 60 * MINUTE;
+
+const sixDigits = () =>
+  String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
+
+/** Emails a code to `address`, at most one a minute. */
+export async function sendCode(env: Env, address: string, now: number) {
+  if (!env.MAIL_FROM) throw new Fault('no_email', 503);
+  const code = sixDigits();
+  const { meta } = await env.DB.prepare(
+    `INSERT INTO codes (email, code, sent_at, day) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT DO UPDATE SET code=excluded.code, tries=0, sent_at=excluded.sent_at,
+       sent=iif(day=excluded.day, sent+1, 1), day=excluded.day
+     WHERE sent_at<=?3-${MINUTE} AND (day<>excluded.day OR sent<${A_DAY})`,
+  )
+    .bind(address, await digest(address + code), now, dayAt(now))
+    .run();
+  if (!meta.changes) throw new Fault('too_many_codes', 429);
+  await env.EMAIL.send({
+    from: { name: 'Dispatch Games', email: env.MAIL_FROM },
+    to: address,
+    subject: `${code} is your Dispatch Games code`,
+    text: `Your code is ${code}. It works for 15 minutes.\n\nIf you didn't ask for it, ignore this email.`,
+  });
+}
+
+/** Trades the code an address was sent for a pass that proves the address. */
+export async function checkCode(db: D1Database, address: string, code: string, now: number) {
+  // Counted before it is looked at, so guesses sent at once count too.
+  const row = await db
+    .prepare(
+      `UPDATE codes SET tries=tries+1 WHERE email=? AND sent_at>? AND tries<${TRIES}
+       RETURNING code`,
+    )
+    .bind(address, now - LASTS)
+    .first<{ code: string }>();
+  if (!row) throw new Fault('code_expired', 422);
+  if (row.code !== (await digest(address + code))) throw new Fault('wrong_code', 422);
+  const pass = token();
+  await db.batch([
+    db.prepare('UPDATE codes SET tries=? WHERE email=?').bind(TRIES, address),
+    db
+      .prepare("INSERT INTO passes (token, kind, subject, expires_at) VALUES (?, 'email', ?, ?)")
+      .bind(await digest(pass), address, now + PROVEN),
+  ]);
+  return pass;
+}
+
+/** The address a pass proves. */
+export async function provenBy(db: D1Database, pass: unknown, now: number) {
+  const row = await db
+    .prepare("SELECT subject FROM passes WHERE token=? AND kind='email' AND expires_at>?")
+    .bind(await digest(String(pass)), now)
+    .first<{ subject: string }>();
+  if (!row) throw new Fault('code_expired', 422);
+  return row.subject;
+}
