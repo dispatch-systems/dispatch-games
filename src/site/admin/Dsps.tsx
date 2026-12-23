@@ -6,6 +6,7 @@ import { showAs, useAsked } from '../asked.ts';
 import { many } from '../say.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
+import { Retry } from '../ui/Unreachable.tsx';
 import { NewUsername, ResetLink } from './Player.tsx';
 
 export interface Looked {
@@ -181,7 +182,7 @@ function ManageDsp({
 
 /** Everyone at a DSP, to change a username or let someone set a password. */
 function PlayersOf({ dsp, close }: { dsp: AdminDsp; close: () => void }) {
-  const { answer, again } = useAsked<{ players: Mate[] }>(`/admin/dsps/${dsp.id}/players`);
+  const { answer, failed, again } = useAsked<{ players: Mate[] }>(`/admin/dsps/${dsp.id}/players`);
   const [doing, setDoing] = useState<{ mate: Mate; what: 'username' | 'reset' }>();
   if (doing?.what === 'reset')
     return <ResetLink id={doing.mate.id} username={doing.mate.username} close={close} />;
@@ -196,6 +197,7 @@ function PlayersOf({ dsp, close }: { dsp: AdminDsp; close: () => void }) {
     );
   return (
     <Sheet title={dsp.name} close={close}>
+      {failed && <Retry again={again} />}
       <ul className="list mates">
         {answer?.players.map((mate) => (
           <li key={mate.id}>
