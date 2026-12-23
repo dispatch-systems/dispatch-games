@@ -190,10 +190,16 @@ export function keepUp() {
     if (left > 0) wait = SOON;
     timer = setTimeout(turn, Math.min(Math.max(left, wait), 2 ** 31 - 1));
   };
-  // The API can be out of reach, and a clock ahead of the day. It is asked less and less often.
-  const turn = () => {
-    wait = Math.min(2 * wait, STALE);
+  const read = () => {
+    clearTimeout(timer);
     load().catch(next);
+  };
+  // The API can be out of reach, and a clock ahead of the day. It is asked less and less often,
+  // and by a page nobody looks at only once until they do.
+  const turn = () => {
+    if (document.hidden && wait > SOON) return;
+    wait = Math.min(2 * wait, STALE);
+    read();
   };
   const back = () => {
     next();
@@ -204,7 +210,7 @@ export function keepUp() {
     // A clock ahead of the day has read it after its end, and `turn` sees to that.
     const over = loaded < ends && ends <= Date.now();
     const old = session.is === 'player' && Date.now() - loaded > STALE;
-    if (other || over || old || session.is === 'unknown') reload();
+    if (other || over || old || session.is === 'unknown') read();
   };
   watching.add(next);
   next();

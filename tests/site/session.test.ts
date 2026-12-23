@@ -44,7 +44,17 @@ function asked(path: string) {
 /** Lets all that waits for an answer hear it. */
 const heard = () => new Promise<void>((done) => setImmediate(done));
 
-const page = { cookie: '', hidden: false, addEventListener: () => undefined };
+let looked: () => void;
+const page = {
+  cookie: '',
+  hidden: false,
+  addEventListener: (_: string, change: () => void) => (looked = change),
+};
+/** Has someone look at the page, or leave it. */
+function look(at: boolean) {
+  page.hidden = !at;
+  looked();
+}
 let kept: Map<string, string>;
 /** Whose day the browser has. */
 const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.me.id;
@@ -77,6 +87,7 @@ const failure = (promise: Promise<unknown>) =>
 beforeEach(() => {
   vi.useFakeTimers({ now: NOON, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   waiting = [];
+  page.hidden = false;
   kept = new Map();
   vi.stubGlobal('localStorage', {
     getItem: (name: string) => kept.get(name) ?? null,
@@ -221,18 +232,12 @@ test('the DSP’s own board of the day is what the day last said of it', async (
 
 test('pages ask for the next day apart, and at once where someone comes back to one', async () => {
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  const listening = vi.spyOn(page, 'addEventListener');
   const tomorrow = day(1, board(0, '2030-01-11'));
-  /** A page a minute before midnight, and what has it looked at or not. */
+  /** A page a minute before midnight. */
   const late = async () => {
     vi.setSystemTime(MIDNIGHT - 60_000);
     kept.clear();
     (await openAs(1)).keepUp();
-    const [, look] = listening.mock.lastCall as unknown as [string, () => void];
-    return (hidden: boolean) => {
-      page.hidden = hidden;
-      look();
-    };
   };
   // One that is looked at asks within seconds.
   await late();
@@ -241,16 +246,18 @@ test('pages ask for the next day apart, and at once where someone comes back to 
   await vi.advanceTimersByTimeAsync(1);
   await asked('/today').answer(tomorrow);
   // One that isn't, within the hour.
-  (await late())(true);
+  await late();
+  look(false);
   await vi.advanceTimersByTimeAsync(60_000 + 30 * 60_000 - 1);
   expect(waiting).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
   await asked('/today').answer(tomorrow);
   // Unless someone comes back to it before.
-  const hide = await late();
-  hide(true);
+  page.hidden = false;
+  await late();
+  look(false);
   await vi.advanceTimersByTimeAsync(61_000);
-  hide(false);
+  look(true);
   await asked('/today').answer(tomorrow);
   await vi.advanceTimersByTimeAsync(3_600_000);
   expect(waiting).toEqual([]);
@@ -269,6 +276,24 @@ test('a day read again after a while has the boards asked for again too', async 
     await reading;
     expect(!!site.lastAnswer('/boards/all/huey/month')).toBe(kept);
   }
+});
+
+test('a page nobody looks at asks for the day once as it turns, and then when they are back', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const site = await openAs(1);
+  site.keepUp();
+  look(false);
+  // Asked for early, as by a clock ahead, it is still the old day.
+  await vi.advanceTimersByTimeAsync(MIDNIGHT - NOON);
+  await asked('/today').answer(day(1));
+  await vi.advanceTimersByTimeAsync(8 * 3_600_000);
+  expect(waiting).toEqual([]);
+  look(true);
+  await asked('/today').fail();
+  // It goes on asking while they do.
+  await vi.advanceTimersByTimeAsync(600_000);
+  await asked('/today').answer(day(1, board(0, '2030-01-11')));
+  expect(waiting).toEqual([]);
 });
 
 /** The page of a DSP's players, whose roles are changed as an owner would. */
