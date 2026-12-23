@@ -97,7 +97,7 @@ const STILL_NEW = `member.dsp=?1 AND member.member=?2 AND member.here=1
   AND EXISTS (SELECT 1 FROM dispatch_dsps WHERE id=?1 AND dsp=?3 AND is_on=1)`;
 
 /** Gives a member who has a player now what they had in Dispatch's own games, once. Someone who has
- * played here already has both. */
+ * played here already has the scores of both, and the longer record of each game. */
 function moved(db: D1Database, { dsp, member }: Member) {
   const each = (write: string) => db.prepare(write).bind(dsp, member);
   const theirs = (what: 'records' | 'scores') => `FROM moves
@@ -110,8 +110,10 @@ function moved(db: D1Database, { dsp, member }: Member) {
        SELECT member.player, one.value->>'game', one.value->>'played', one.value->>'streak',
          one.value->>'best_streak', one.value->>'finished', one.value->'totals',
          one.value->>'perfect' ${theirs('records')}
-       ON CONFLICT DO UPDATE SET played=played+excluded.played,
-         best_streak=max(best_streak, excluded.best_streak)`,
+       ON CONFLICT DO UPDATE SET (played, streak, best_streak, finished, totals, perfect)
+         =(excluded.played, excluded.streak, excluded.best_streak, excluded.finished,
+           excluded.totals, excluded.perfect)
+       WHERE excluded.played>played`,
     ),
     each(
       `INSERT INTO scores (player, period, game, points, share)

@@ -194,8 +194,15 @@ function mateSaid(sent: unknown): Mate {
 }
 
 /** Writes what differs from the members `kept` of a DSP, where these are all there are. Whoever is no
- * longer among them is taken off the DSP and signed out. */
-function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[], now: number) {
+ * longer among them is taken off the DSP and signed out. Where they weren't `told` for a while, all
+ * of it is written again. */
+function tellMembers(
+  db: D1Database,
+  id: string,
+  said: Mate[],
+  { kept, told }: { kept: KeptMate[]; told: boolean },
+  now: number,
+) {
   const before = new Map(kept.map((mate) => [mate.member, mate]));
   const still = new Set(said.map(({ member }) => member));
   const all = (which: Mate[]) => which.map(({ member }) => member);
@@ -203,10 +210,10 @@ function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[],
   const back = said.filter(({ member }) => !before.get(member)?.here);
   const changed = said.filter((mate) => {
     const was = before.get(mate.member);
-    return !was?.here || SAID.some((each) => was[each] !== mate[each]);
+    return !told || !was?.here || SAID.some((each) => was[each] !== mate[each]);
   });
   if (!changed.length && !left.length) return [];
-  const made = changed.filter(({ member, owner }) => owner && !before.get(member)?.owner);
+  const made = changed.filter(({ member, owner }) => owner && !(told && before.get(member)?.owner));
   const unmade = changed.filter(({ member, owner }) => !owner && before.get(member)?.owner);
 
   const each = (write: string, members: string[]) => db.prepare(write).bind(id, list(members));
@@ -238,16 +245,10 @@ function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[],
   ];
 }
 
-/** While Games is off everyone stays as they are, and may be made what Dispatch didn't say. What it
- * said is forgotten, so once Games is on again all of it is news. */
-const forgetSaid = (db: D1Database, id: string) =>
-  db
-    .prepare("UPDATE dispatch_members SET first='', last='', owner=0, email=NULL WHERE dsp=?")
-    .bind(id);
-
-/** Fails the batch it is in, by what `is_on` may be, where Dispatch has said something since `at`. */
-const unlessSince = (db: D1Database, id: string, at: number) =>
-  db.prepare('UPDATE dispatch_dsps SET is_on=2 WHERE id=? AND said_at<>?').bind(id, at);
+/** Notes that a DSP's people are as Dispatch said `at` a time. Where it has said something since, it
+ * fails the batch it is in, by what `is_told` may be. */
+const noteTold = (db: D1Database, id: string, at: number) =>
+  db.prepare('UPDATE dispatch_dsps SET is_told=iif(said_at=?, 1, 2) WHERE id=?').bind(at, id);
 const isSince = (failure: unknown) =>
   failure instanceof Error && failure.message.includes('CHECK constraint failed');
 
@@ -266,10 +267,10 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
       .prepare(
         `INSERT INTO dispatch_dsps (id, is_on, code, name, station, home, said_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT DO UPDATE SET (is_on, code, name, station, home, said_at)
-           =(excluded.is_on, excluded.code, excluded.name, excluded.station, excluded.home,
-             excluded.said_at)
-         WHERE said_at<=excluded.said_at`,
+         ON CONFLICT DO UPDATE SET (is_on, is_told, code, name, station, home, said_at)
+           =(excluded.is_on, is_told AND excluded.is_on, excluded.code, excluded.name,
+             excluded.station, excluded.home, excluded.said_at)
+         WHERE said_at<=excluded.said_at RETURNING is_told`,
       )
       .bind(id, Number(on === true), ...said, names.homeSaid(dsp.home), at),
     db
@@ -277,14 +278,13 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
       .bind(id),
   ]);
   const state = await settle(db, id, now);
-  // Something it said later was here first.
-  if (!written!.meta.changes) return { state };
-  const writes =
-    on === true
-      ? tellMembers(db, id, mates, kept!.results as unknown as KeptMate[], now)
-      : [forgetSaid(db, id)];
-  if (writes.length)
-    await db.batch([unlessSince(db, id, at), ...writes]).catch((failure: unknown) => {
+  const [news] = written!.results as { is_told: 0 | 1 }[];
+  // Something it said later was here first. While Games is off everyone stays as they are.
+  if (!news || on !== true) return { state };
+  const last = { kept: kept!.results as unknown as KeptMate[], told: !!news.is_told };
+  const writes = tellMembers(db, id, mates, last, now);
+  if (writes.length || !last.told)
+    await db.batch([noteTold(db, id, at), ...writes]).catch((failure: unknown) => {
       if (!isSince(failure)) throw failure;
     });
   return { state };
@@ -308,16 +308,16 @@ async function end(db: D1Database, id: string, at: number, now: number): Promise
       .bind(id, at),
     db
       .prepare(
-        `DELETE FROM moves
-         WHERE dsp=?1 AND EXISTS (SELECT 1 FROM dispatch_dsps WHERE ${isNews})`,
+        `DELETE FROM moves WHERE dsp=?1
+         AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE id=?1 AND said_at>?2)`,
       )
       .bind(id, at),
     db
       .prepare(
         `INSERT INTO dispatch_dsps (id, is_on, code, name, station, home, said_at)
          VALUES (?, 0, '', '', '', '', ?)
-         ON CONFLICT DO UPDATE SET (dsp, is_on, code, name, station, home, said_at)
-           =(NULL, 0, '', '', '', '', excluded.said_at)
+         ON CONFLICT DO UPDATE SET (dsp, is_on, is_told, code, name, station, home, said_at)
+           =(NULL, 0, 0, '', '', '', '', excluded.said_at)
          WHERE said_at<=excluded.said_at`,
       )
       .bind(id, at),

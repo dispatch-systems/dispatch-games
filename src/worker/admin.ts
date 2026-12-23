@@ -222,13 +222,19 @@ export async function recode(db: D1Database, id: unknown, sent: Sent, now: numbe
   if (dsp.linked) throw new Fault('changed', 409);
   const code = names.code(sent);
   if (code !== dsp.code) await checkShortCode(db, code, dsp.id);
-  await coded(
+  const [renamed] = await coded(
     db.batch([
-      db.prepare('UPDATE dsps SET code=? WHERE id=?').bind(code, dsp.id),
-      noted(db, 'code', `${dsp.code} ${code}`, now),
-      ended(db),
+      db
+        .prepare(
+          `UPDATE dsps SET code=?1 WHERE id=?2
+           AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?2 AND is_on=1)`,
+        )
+        .bind(code, dsp.id),
+      noted(db, 'code', `${dsp.code} ${code}`, now, IF_DONE),
+      ended(db, IF_DONE),
     ]),
   );
+  if (!renamed!.meta.changes) throw new Fault('changed', 409);
 }
 
 /** Links a DSP on Dispatch to the one here that has its short code, or has that one go by another

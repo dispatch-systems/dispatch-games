@@ -392,6 +392,7 @@ test('Games switched off leaves a DSP by itself, and on again links the same one
 test('who owns a DSP that was off is as Dispatch says once it is on again', async () => {
   const at = new Dashboard();
   const first = await at.player('speedy42', { owner: true });
+  const second = await at.player('backroads', { owner: true, email: 'second@dsp.test' });
   const mate = await at.player('boxedin');
   const { members } = at;
   Object.assign(at, { on: false, members: [] });
@@ -400,6 +401,7 @@ test('who owns a DSP that was off is as Dispatch says once it is on again', asyn
     DB.prepare("UPDATE players SET role='manager' WHERE id=?").bind(first.browser.id),
     DB.prepare("UPDATE players SET role='owner' WHERE id=?").bind(mate.browser.id),
   ]);
+  Object.assign(second.member, { owner: false, email: null });
   Object.assign(at, { on: true, members });
   // Also where the first try gets no further than that it is on.
   const batch = DB.batch.bind(DB);
@@ -412,6 +414,7 @@ test('who owns a DSP that was off is as Dispatch says once it is on again', asyn
   vi.restoreAllMocks();
   await at.sync();
   expect(await playerOf(first.browser.id)).toMatchObject({ role: 'owner' });
+  expect(await playerOf(second.browser.id)).toMatchObject({ role: 'player', email: null });
   expect(await playerOf(mate.browser.id)).toMatchObject({ role: 'manager' });
 });
 
@@ -971,11 +974,17 @@ test('what someone had in Dispatch’s own games is theirs once they come, and o
   const next = await at.enter(devon, phone);
   const said = { pass: next.arrival!.pass, username: known.username, password: PASSWORD };
   expect(await phone.post('/api/dispatch/connect', said)).toMatchObject({ status: 200 });
-  expect((await phone.today()).games.wordy!.record).toMatchObject({ played: 4, points: 17 });
+  expect((await phone.today()).games.wordy!.record).toMatchObject({
+    played: 3,
+    streak: 2,
+    points: 17,
+  });
   expect(me!.id).not.toBe(known.id);
 
-  // Nothing is left of a DSP that is gone from Dispatch.
+  // Nothing is left of a DSP that is gone from Dispatch, also one that never had the site.
   expect(await left()).toEqual([late.id]);
+  await DB.prepare("INSERT INTO moves (dsp, member, data) VALUES ('never', 'kit', '{}')").run();
+  await tell('sync', { dsp: { id: 'never' }, gone: true });
   await tell('sync', { dsp: { id: at.id }, gone: true });
   expect(await left()).toEqual([]);
 });

@@ -6,6 +6,8 @@ CREATE TABLE dispatch_dsps (
   dsp INTEGER UNIQUE REFERENCES dsps (id) ON DELETE SET NULL,
   -- Whether Games is on there: with a DSP here it is then linked, and without one it waits.
   is_on INTEGER NOT NULL CHECK (is_on IN (0, 1)),
+  -- Whether its people here are as Dispatch last said. While Games is off others may change them.
+  is_told INTEGER NOT NULL DEFAULT 0 CHECK (is_told IN (0, 1)),
   code TEXT NOT NULL,
   name TEXT NOT NULL,
   station TEXT NOT NULL,
