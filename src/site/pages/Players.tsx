@@ -1,5 +1,5 @@
 import { Check, QrCode } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { Mate, Players as Everyone } from '../../api.ts';
 import { useAsked } from '../asked.ts';
 import { Elsewhere } from '../route.tsx';
@@ -61,21 +61,7 @@ export default function Players() {
           <h2>{many(answer.players.length, 'player')}</h2>
           <ul className="list">
             {answer.players.map((mate) => (
-              <li key={mate.id}>
-                <span className="who">
-                  <strong>{mate.username}</strong>
-                  {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
-                </span>
-                <span className="fact strong">{ROLES[mate.role]}</span>
-                <span className="fact joined">Joined {on(mate.joined)}</span>
-                {mayManage(mate) ? (
-                  <button type="button" className="btn second slim" onClick={() => setOpen(mate)}>
-                    Manage
-                  </button>
-                ) : (
-                  <i className="slim" />
-                )}
-              </li>
+              <Line key={mate.id} mate={mate} manage={mayManage(mate) ? setOpen : undefined} />
             ))}
           </ul>
         </>
@@ -86,3 +72,22 @@ export default function Players() {
     </Page>
   );
 }
+
+/** Someone at the DSP. There can be hundreds, so each is drawn again only when it changes. */
+const Line = memo(({ mate, manage }: { mate: Mate; manage?: (mate: Mate) => void }) => (
+  <li>
+    <span className="who">
+      <strong>{mate.username}</strong>
+      {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
+    </span>
+    <span className="fact strong">{ROLES[mate.role]}</span>
+    <span className="fact joined">Joined {on(mate.joined)}</span>
+    {manage ? (
+      <button type="button" className="btn second slim" onClick={() => manage(mate)}>
+        Manage
+      </button>
+    ) : (
+      <i className="slim" />
+    )}
+  </li>
+));

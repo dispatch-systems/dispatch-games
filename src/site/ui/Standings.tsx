@@ -1,9 +1,11 @@
+import { memo } from 'react';
 import type { Leaderboard, Row } from '../../api.ts';
 import { num } from '../say.ts';
 import './standings.css';
 
-/** Who comes where: the first three on a podium, and the rest under it. */
-export function Standings({
+/** Who comes where: the first three on a podium, and the rest under it. A DSP can have hundreds, so
+ * they are drawn again only when they change. */
+export const Standings = memo(function Standings({
   rows,
   mine,
   without = '',
@@ -32,7 +34,7 @@ export function Standings({
       {!rows.length && !mine && <p className="dim">No scores yet</p>}
     </div>
   );
-}
+});
 
 const Step = ({ at, row }: { at: number; row: Row }) => (
   <li className={`step at-${at} ${row.me ? 'me' : ''}`}>
