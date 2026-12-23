@@ -6,7 +6,7 @@ import { Refusal } from '../ask.ts';
 import { keep, recall } from '../kept.ts';
 import { lookAt } from '../pages/Boards.tsx';
 import { Elsewhere, go, Link } from '../route.tsx';
-import { askAs, load, take, useToday } from '../session.ts';
+import { askAs, load, take, useToday, whose } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { Result } from './Result.tsx';
@@ -20,17 +20,18 @@ const BEHIND = ['moved', 'no_game_today'];
 
 /** A game's page. */
 export function Play({ id }: { id: string }) {
-  const board = useToday().games[id];
+  const { games, me } = useToday();
+  const board = games[id];
   const game = GAMES.find((each) => each.id === id)!;
   // It may be hidden, or have nothing to draw a day from.
   if (!board) return <Elsewhere to="/" />;
-  // A new day is a new game.
-  return <Day key={board.day} game={game} board={board} />;
+  // A new day is a new game, and so is someone else's.
+  return <Day key={`${whose(me)} ${board.day}`} game={game} board={board} by={whose(me)!} />;
 }
 
 type Open = 'guide' | 'statistics' | 'share';
 
-function Day({ game, board }: { game: Game; board: Board }) {
+function Day({ game, board, by }: { game: Game; board: Board; by: string }) {
   const { id, name } = game;
   const screens = use(screensOf(id));
   const { Play, Review, HowToPlay } = screens;
@@ -64,9 +65,10 @@ function Day({ game, board }: { game: Game; board: Board }) {
       if (why === 'too_many') return void setUnsent(true);
       if (why && !BEHIND.includes(why)) throw failure;
       // It may have been kept with its answer lost, or another tab be ahead: the day as it now
-      // is says. One that is over goes on to what it came to.
+      // is says. One that is over goes on to what it came to. Another tab may also have signed
+      // someone else in, whose move it isn't.
       const now = await load().catch((): Today | undefined => undefined);
-      const found = now?.games[id];
+      const found = whose(now?.me) === by ? now!.games[id] : undefined;
       if (found?.day === day && found.turn > turn) next = found;
       // It never got there, and now it may.
       else if (found?.day === day && !isAgain) return send(move, said, true);
