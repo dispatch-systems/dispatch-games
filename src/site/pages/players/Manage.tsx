@@ -16,7 +16,7 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
   const [link, setLink] = useState('');
   const { id, username } = mate;
   const ask = (what: string, sent: object = {}) =>
-    changeAt('/players', () => askAs(`/players/${id}/${what}`, sent));
+    changeAt('/players', askAs(`/players/${id}/${what}`, sent));
   const reset = async () => {
     const { token } = (await ask('reset')) as { token: string };
     setLink(`${location.origin}/r/${token}`);

@@ -89,7 +89,6 @@ h1 {
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -98,7 +97,6 @@ h2 {
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 
 button,
@@ -372,7 +370,6 @@ i {
 }
 
 .dsp-chip .code-box {
-  flex: none;
   max-width: 60%;
 }
 

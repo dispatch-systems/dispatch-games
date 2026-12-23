@@ -17,7 +17,8 @@ export function InviteSheet({ everyone, close }: { everyone: Players; close: () 
         <Form
           action="Replace link"
           send={async () => {
-            const { invite } = await changeAt('/players', () =>
+            const { invite } = await changeAt(
+              '/players',
               askAs<Pick<Players, 'invite'>>('/invite', {}),
             );
             amend('/players', (now: Players) => ({ ...now, invite }));

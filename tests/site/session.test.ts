@@ -428,7 +428,7 @@ test('a change that was made stays, whatever was asked or changed beside it', as
 test('a change whose answer is lost has the page ask how it is', async () => {
   const site = await openAs(1);
   site.tell('/players', { ann: 'player' });
-  const change = () => failure(site.changeAt('/players', () => site.askAs('/ann/remove', {})));
+  const change = () => failure(site.changeAt('/players', site.askAs('/ann/remove', {})));
   const refused = change();
   await asked('/ann/remove').answer({ error: 'no_player' }, 404);
   expect(await refused).toBe('no_player');

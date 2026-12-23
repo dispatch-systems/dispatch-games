@@ -43,11 +43,11 @@ export function useAsked<Answer>(path: string, fresh = 0) {
   };
 }
 
-/** Has the API change what it answers at `path`. Where its answer is lost it may have, so it is
- * asked how that is. */
-export async function changeAt<Answer>(path: string, send: () => Promise<Answer>) {
+/** Waits for a change to what the API answers at `path`. Where its answer is lost it may have made
+ * it, so it is asked how that is. */
+export async function changeAt<Answer>(path: string, sending: Promise<Answer>) {
   try {
-    return await send();
+    return await sending;
   } catch (failure) {
     if (!(failure instanceof Refusal)) void read(path);
     throw failure;

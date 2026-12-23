@@ -27,7 +27,8 @@ export function EditDsp({ everyone, close }: { everyone: Players; close: () => v
       <Form
         action="Save"
         send={async ({ name = '', code = '', station = '' }) => {
-          const { waiting } = await changeAt('/players', () =>
+          const { waiting } = await changeAt(
+            '/players',
             askAs<{ waiting: boolean }>('/dsp', { name, code, station }),
           );
           const called = {
