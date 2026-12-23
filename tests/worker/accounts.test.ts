@@ -543,7 +543,10 @@ test('a doubtful name taken on the way to another DSP is put up for a look too',
 });
 
 test('each night ends what nobody came back for', async () => {
-  const [idle, late, known] = [await makeDsp(), await makeDsp(), await makeDsp({ verified: true })];
+  const [late, known] = [await makeDsp(), await makeDsp({ verified: true })];
+  // More than are ended at once.
+  const idle: number[] = [];
+  for (let i = 0; i < 12; i++) idle.push((await makeDsp()).id);
   // Nobody has played there yet, but someone joined this week.
   const { id: joined } = await makePlayer(late.id);
   await DB.prepare('UPDATE players SET created_at=? WHERE id=?')
@@ -556,7 +559,7 @@ test('each night ends what nobody came back for', async () => {
   const night = (scheduledTime: string) =>
     worker.scheduled(createScheduledController({ scheduledTime: new Date(scheduledTime) }), env);
   await night('2030-04-09T08:10:00Z');
-  expect(await count('dsps WHERE id=?', idle.id)).toBe(0);
+  for (const id of idle) expect(await count('dsps WHERE id=?', id)).toBe(0);
   expect(await count('dsps WHERE id=?', late.id)).toBe(1);
   expect(await count('dsps WHERE id=?', known.id)).toBe(1);
   expect(await count('players WHERE id=?', gone.id)).toBe(1);
