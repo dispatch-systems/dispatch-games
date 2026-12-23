@@ -28,6 +28,12 @@ const Claim = lazy(() => part(LATER.claim));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
 const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);
+/** Loads all there is to go to, so that going there shows it at once: the likeliest game first. */
+async function allAhead(next?: string) {
+  if (next) await ahead(() => loadScreens(next));
+  for (const { id } of GAMES) void ahead(() => loadScreens(id));
+  for (const page of Object.values(LATER)) void ahead(page);
+}
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
@@ -52,13 +58,7 @@ export function App() {
   }, [game]);
   const next = playing ? nextOf(session.today)?.id : undefined;
   useEffect(() => {
-    if (!playing) return;
-    // So that going to one shows it at once: the likeliest first, and then all of them.
-    afterPaint(async () => {
-      if (next) await ahead(() => loadScreens(next));
-      for (const { id } of GAMES) void ahead(() => loadScreens(id));
-      for (const page of Object.values(LATER)) void ahead(page);
-    });
+    if (playing) afterPaint(() => void allAhead(next));
   }, [playing, next]);
 
   if (first === 'admin') return <Admin />;
