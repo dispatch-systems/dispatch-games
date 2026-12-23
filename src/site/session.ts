@@ -101,6 +101,8 @@ function notice({ code, more }: Refusal) {
     outdated = reads;
     set({ is: 'removed', me: more.me as Player });
   }
+  // They have another role now.
+  if (code === 'forbidden') reload();
   // Another tab signed someone else in.
   if (code === 'other_player') enter().catch(() => undefined);
 }

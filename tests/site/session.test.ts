@@ -241,6 +241,17 @@ test('nobody else’s day is left in a browser that is full', async () => {
   expect(theirs()).toBeUndefined();
 });
 
+test('someone who may no longer do something has their role read again', async () => {
+  const site = await openAs(1);
+  const players = failure(site.askAs('/players'));
+  await asked('/players').answer({ error: 'forbidden' }, 403);
+  expect(await players).toBe('forbidden');
+  const me = { ...player(1), role: 'player' };
+  await asked('/today').answer({ ...day(1), me });
+  expect(JSON.parse(kept.get('today')!)).toMatchObject({ me });
+  expect(waiting).toEqual([]);
+});
+
 test('a move is shown unless the day went on without it, and none is lost to an older day', async () => {
   const site = await openAs(1);
   const turn = () => {
