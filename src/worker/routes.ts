@@ -1,6 +1,6 @@
 import type { Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { DAILY } from '../games/servers.ts';
+import { ANYTIME, DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
 import * as admin from './admin.ts';
 import { boardReads, leaderboard } from './boards.ts';
@@ -12,6 +12,7 @@ import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, moveReads, today, todayReads } from './plays.ts';
 import { json } from './respond.ts';
+import { finish, finishReads, start, startReads } from './rounds.ts';
 import {
   holderOf,
   NO_COOKIES,
@@ -81,6 +82,12 @@ const owning =
     return answer(asked);
   };
 
+/** The game an address names, where it is one that is played at any time. */
+function anytime(game = '') {
+  if (!Object.hasOwn(ANYTIME, game)) throw new Fault('not_found', 404);
+  return game;
+}
+
 /** What sending an email costs, in the same as `COSTS`. */
 const AN_EMAIL = 2000;
 
@@ -101,6 +108,15 @@ const ROUTES = {
       return move(db, player, { game, name }, sent, now, read);
     },
     ({ db, now, params }, who) => moveReads(db, who, params.game!, now),
+  ),
+  'POST /api/rounds/:game/start': playing(
+    ({ db, player, now, params, read }) => start(db, player, anytime(params.game), now, read),
+    ({ db, params }, who) => startReads(db, who, params.game!),
+  ),
+  'POST /api/rounds/:game/finish': playing(
+    ({ db, player, now, params, sent, read }) =>
+      finish(db, player, anytime(params.game), sent, now, read),
+    ({ db, now, params }, who) => finishReads(db, who, params.game!, now),
   ),
   'GET /api/boards/:who/:game/:period': playing(
     ({ db, player, params, now, read }) => leaderboard(db, player, params, now, read),
@@ -237,6 +253,8 @@ const COSTS: Record<string, number> = {
   'GET /api/players': 5,
   // And these write.
   'POST /api/games/:game/:move': 5,
+  'POST /api/rounds/:game/start': 2,
+  'POST /api/rounds/:game/finish': 5,
   'POST /api/move': 10,
   'POST /api/me': 10,
   'POST /api/players/:id/username': 10,

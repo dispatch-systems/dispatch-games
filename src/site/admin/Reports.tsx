@@ -3,14 +3,16 @@ import type { Overview, Report } from '../../api.ts';
 import { GAMES } from '../../games/index.ts';
 import { ask } from '../ask.ts';
 import { showAs } from '../asked.ts';
+import { many, num } from '../say.ts';
 import type { Looked } from './Dsps.tsx';
 import { NewUsername } from './Player.tsx';
 
 /** What a report is about, under who. */
-function about({ kind, detail, days }: Report) {
+function about({ kind, detail, days, points, seconds }: Report) {
   if (kind === 'username') return 'Username';
   if (kind === 'dsp') return `${detail} says it is theirs`;
   const game = GAMES.find(({ id }) => id === detail)?.name;
+  if (points !== null) return `${game}: ${num(points)} in ${many(seconds!, 'second')}`;
   return `${game}, highest score ${days} days in a row`;
 }
 

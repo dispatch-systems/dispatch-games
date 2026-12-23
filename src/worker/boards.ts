@@ -1,6 +1,6 @@
 import { waitUntil } from 'cloudflare:workers';
 import type { Leaderboard, Places, Player, Row } from '../api.ts';
-import { DAILY } from '../games/servers.ts';
+import { DAILY, isGame } from '../games/servers.ts';
 import { dayAt, periodsOf } from './clock.ts';
 import { Fault } from './fault.ts';
 import { byId, type Who } from './session.ts';
@@ -296,7 +296,9 @@ export async function leaderboard(
   [found, scored]: D1Result[],
 ): Promise<Leaderboard> {
   const over = periodOf(period, now);
-  if (!over || !(game === OVERALL || Object.hasOwn(DAILY, game))) throw new Fault('not_found', 404);
+  // DSPs are ranked by what their players add up, which is in the daily games alone.
+  const isShown = game === OVERALL || (who === 'teams' ? Object.hasOwn(DAILY, game) : isGame(game));
+  if (!over || !isShown) throw new Fault('not_found', 404);
   if (who === 'dsp') return { rows: rows(found!), mine: null };
   if (who !== 'station' && who !== 'all' && who !== 'teams') throw new Fault('not_found', 404);
 

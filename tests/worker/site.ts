@@ -89,6 +89,7 @@ type Answered = Record<string, unknown>;
 interface Today {
   me: Player;
   games: Record<string, Board & Shown>;
+  bests: Record<string, number>;
   team: Row[];
 }
 /** What a game itself shows, which each test knows. */

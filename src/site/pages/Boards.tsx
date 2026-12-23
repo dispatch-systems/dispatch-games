@@ -7,7 +7,7 @@ import { Choice } from '../ui/Choice.tsx';
 import { Page } from '../ui/Page.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
 import { Standings } from '../ui/Standings.tsx';
-import { daily } from './Home.tsx';
+import { anytime, daily } from './Home.tsx';
 import './boards.css';
 
 const WHO = [
@@ -32,7 +32,11 @@ export function Boards() {
   const today = useToday();
   const [asked, setAsked] = useState(last);
   const [seen, setSeen] = useState<{ board: Leaderboard; without: string }>();
-  const { who, game, period } = asked;
+  const { game, period } = asked;
+  const others = anytime(today);
+  const isDaily = (game: string) => !others.some(({ id }) => id === game);
+  // DSPs are ranked by the daily games alone.
+  const who = asked.who === 'teams' && !isDaily(game) ? 'dsp' : asked.who;
   // As long as the API keeps one before it makes it again.
   const minutes = period === 'all' && who !== 'dsp' ? 5 : 1;
   const { answer, failed, again } = useAsked<Leaderboard>(
@@ -52,7 +56,12 @@ export function Boards() {
     <Page at="/leaderboards" className="boards">
       <h1>Leaderboards</h1>
       <div className="picks">
-        <Choice label="Who" value={who} options={WHO} choose={(who) => ask({ who })} />
+        <Choice
+          label="Who"
+          value={who}
+          options={WHO}
+          choose={(who) => ask({ who, game: who === 'teams' && !isDaily(game) ? 'overall' : game })}
+        />
         <div>
           <label className="select">
             <select
@@ -61,7 +70,7 @@ export function Boards() {
               onChange={(event) => ask({ game: event.target.value })}
             >
               <option value="overall">Overall</option>
-              {daily(today).map(({ id, name }) => (
+              {[...daily(today), ...(who === 'teams' ? [] : others)].map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
                 </option>

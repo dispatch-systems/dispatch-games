@@ -46,7 +46,9 @@ export async function forgetOld(db: D1Database, now: number) {
     `DELETE FROM dsps WHERE id IN (
        SELECT id FROM dsps WHERE verified=0 AND created_at<?1 AND NOT EXISTS (
          SELECT 1 FROM players LEFT JOIN plays ON plays.player=players.id AND plays.day>=?2
-         WHERE players.dsp=dsps.id AND (plays.day IS NOT NULL OR players.created_at>=?1)
+           LEFT JOIN rounds ON rounds.player=players.id AND rounds.given_at>=?1
+         WHERE players.dsp=dsps.id AND
+           (plays.day IS NOT NULL OR rounds.given_at IS NOT NULL OR players.created_at>=?1)
        ) LIMIT 5
      )`,
     now - IDLE * DAY,

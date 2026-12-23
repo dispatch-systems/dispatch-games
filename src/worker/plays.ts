@@ -1,6 +1,6 @@
 import type { Board, Moved, Places, Player, Today } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { DAILY } from '../games/servers.ts';
+import { ANYTIME, DAILY } from '../games/servers.ts';
 import { placeReads, places } from './boards.ts';
 import { dayAt, daysFrom, endOf, periodsOf } from './clock.ts';
 import { dayReads, daysOn, type Day } from './days.ts';
@@ -14,7 +14,7 @@ const PERFECT = 3;
 const shareOf = (game: string, points: number) => Math.round((100 * points) / DAILY[game]!.most);
 const list = (values: unknown) => JSON.stringify(values);
 
-interface Kept {
+export interface Kept {
   game: string;
   played: number;
   streak: number;
@@ -26,7 +26,7 @@ interface Kept {
 }
 
 /** A player's record in each of `games`, and their place on `day` where they have one. */
-const records = (db: D1Database, who: Who, day: string, games: string[]) =>
+export const records = (db: D1Database, who: Who, day: string, games: string[]) =>
   db
     .prepare(
       `SELECT record.*, total.points, (
@@ -95,15 +95,22 @@ export function todayReads(db: D1Database, who: Who, now: number) {
     records(db, who, day, Object.keys(DAILY)),
     team(db, who, day, OVERALL),
     db.prepare('SELECT game FROM hidden'),
+    db
+      .prepare(
+        `SELECT game, points FROM scores WHERE player=${who.id} AND period='all'
+           AND game IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(who.key, list(Object.keys(ANYTIME))),
   ];
 }
 
-/** The player's day so far in every daily game, and how their DSP's is going. */
+/** The player's day so far in every daily game, their best in the others, and how their DSP's day
+ * is going. */
 export async function today(
   db: D1Database,
   player: Player,
   now: number,
-  [drawn, plays, kept, mates, hidden]: D1Result[],
+  [drawn, plays, kept, mates, hidden, best]: D1Result[],
 ): Promise<Today> {
   const day = dayAt(now);
   const days = await daysOn(db, day, drawn!);
@@ -123,9 +130,14 @@ export async function today(
       const record = (kept!.results as Kept[]).find((each) => each.game === game);
       return [game, board({ game, day, given, play, kept: record, places: placed[game] })];
     });
+  const scores = best!.results as { game: string; points: number }[];
+  const bests = Object.keys(ANYTIME)
+    .filter((game) => !off.includes(game))
+    .map((game) => [game, scores.find((each) => each.game === game)?.points ?? 0]);
   return {
     me: player,
     games: Object.fromEntries(boards) as Record<string, Board>,
+    bests: Object.fromEntries(bests) as Record<string, number>,
     team: rows(mates!),
   };
 }

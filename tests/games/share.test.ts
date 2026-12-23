@@ -3,10 +3,12 @@ import type { Board } from '../../src/api.ts';
 import { categories, type CategoriesBoard } from '../../src/games/categories/server.ts';
 import { share as shareCategories } from '../../src/games/categories/share.ts';
 import { vault, type VaultBoard } from '../../src/games/vault/server.ts';
+import { share as shareStack } from '../../src/games/stack_up/share.ts';
 import { share as shareVault } from '../../src/games/vault/share.ts';
 import { share as shareWordy } from '../../src/games/wordy/board.ts';
 import { wordy, type WordyBoard } from '../../src/games/wordy/server.ts';
 import { Played } from './day.ts';
+import { dropsOf } from './stacking.ts';
 
 /** What the server says of any finished day, around what the game does. */
 const over = <Shown>(shown: unknown, points: number | null) => {
@@ -49,4 +51,16 @@ test('a shared Categories shows the groups each guess took from and no words', (
     'Categories #7 · 4/4\n\n🟨🟨🟨🟩\n🟨🟨🟨🟨\n🟩🟩🟩🟩\n🟦🟦🟦🟦\n🟪🟪🟪🟪\n\n75 pts · 12-day streak',
   );
   expect(shareCategories(board, true).text).toContain('●●●▲');
+});
+
+test('a shared Stack Up shows what the round came to beside the player’s best', () => {
+  const round = (offs: number[], points: number) => ({
+    seed: 9,
+    sent: { drops: dropsOf(9, offs) },
+    points,
+  });
+  expect(shareStack(round([0, 20_000, 0], 5), 34).text).toBe(
+    '📦 Stack Up  ·  5 points\n\n3 crates  ·  2 perfect\n🏆 Best 34',
+  );
+  expect(shareStack(round([20_000], 1), 1).text).toContain('1 point\n\n1 crate  ·  0 perfect');
 });
