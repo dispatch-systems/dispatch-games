@@ -1,4 +1,3 @@
-import { Spectrum } from './Spectrum.tsx';
 import { fromHex, hex, marker } from './wheel.ts';
 import '../shared/guide.css';
 
@@ -12,7 +11,7 @@ export const HowToPlay = () => (
     <div className="huey-guide" role="img" aria-label="A pink shade picked for Spring Pink">
       <div>
         <div className="wheel">
-          <Spectrum brightness={tint.brightness} />
+          <div className="colors" style={{ filter: `brightness(${tint.brightness}%)` }} />
           <span
             style={{ left: `${50 + 50 * pin.x}%`, top: `${50 + 50 * pin.y}%`, background: GUESS }}
           />

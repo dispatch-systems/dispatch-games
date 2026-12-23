@@ -1,6 +1,5 @@
 import { Sun, SunDim } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
-import { Spectrum } from './Spectrum.tsx';
 import { atPoint, fromHex, hex, marker } from './wheel.ts';
 
 /** A shade picked for a color's name: on the wheel, by its brightness, or in hex. */
@@ -53,7 +52,7 @@ export function Picker({
           onPointerCancel={end}
           onLostPointerCapture={end}
         >
-          <Spectrum brightness={light} />
+          <div className="colors" style={{ filter: `brightness(${light}%)` }} />
           <div
             className="pin"
             style={{
