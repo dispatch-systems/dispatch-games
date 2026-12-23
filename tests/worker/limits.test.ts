@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { dayAt } from '../../src/worker/clock.ts';
 import { lineOf, within } from '../../src/worker/limits.ts';
 import { find } from '../../src/worker/routes.ts';
-import { Browser, makeDsp, makePlayer } from './site.ts';
+import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
 
 /** What `ask` is answered `times` over. A minute may turn meanwhile, and count from nothing again,
  * so to be refused for sure takes more than two minutes' worth. */
@@ -16,6 +17,24 @@ test('two hundred people join from one address in the same minute', async () => 
   const each = ['GET /api/dsps/NLLG/abc234', 'POST /api/join', 'GET /api/today'];
   for (let i = 0; i < 200; i++)
     for (const asked of each) await within(env.ADDRESS, 'a station', find(asked)!.cost);
+});
+
+test('one address sends a few codes a minute, and all of them so many a day', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const browser = new Browser();
+  const ask = (i: number) => browser.post('/api/email', { email: `many${i}@dsp.test` });
+  expect(await over(15, ask)).toEqual([200, 429]);
+  const sent = mail.length;
+  expect(sent).toBeLessThan(15);
+  await DB.prepare("INSERT INTO codes VALUES ('the.rest@dsp.test', '', 0, 0, ?, 1000)")
+    .bind(dayAt(Date.now()))
+    .run();
+  expect(await new Browser().post('/api/email', { email: 'late@dsp.test' })).toMatchObject({
+    status: 429,
+    error: 'too_many_codes',
+  });
+  expect(mail).toHaveLength(sent);
+  expect(log).toHaveBeenCalledOnce();
 });
 
 test('a player who asks for too much is refused, and the others at their address are not', async () => {
