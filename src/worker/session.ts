@@ -61,13 +61,15 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
   return kept(value);
 }
 
-/** Whose session a request sent, by what its cookie begins with. Nobody has looked it up yet, but
- * one that was changed is nobody's. */
-export function holderOf(request: Request) {
+function sessionOf(request: Request) {
   const value = held(request, COOKIE);
   if (!value) throw new Fault('signed_out', 401);
-  return value.split('.')[0]!;
+  return value;
 }
+
+/** Whose session a request sent, by what its cookie begins with. Nobody has looked it up yet, but
+ * one that was changed is nobody's. */
+export const holderOf = (request: Request) => sessionOf(request).split('.')[0]!;
 
 /** Refuses what a page asks for someone else. It says whose it is, as another of the browser's may
  * have signed someone in since. */
@@ -99,8 +101,7 @@ export async function signedIn(
   now: number,
   reads: (who: Who) => D1PreparedStatement[],
 ) {
-  const value = held(request, COOKIE);
-  if (!value) throw new Fault('signed_out', 401);
+  const value = sessionOf(request);
   const key = await digest(value);
   const session = db
     .prepare(
