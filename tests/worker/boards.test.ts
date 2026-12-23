@@ -94,6 +94,17 @@ test('someone gone is not on a board made hours ago, however many ask for it at 
   expect(names).toEqual(['renamed']);
 });
 
+test('an all-time board is made again every five minutes', async () => {
+  const { players } = await dspOf([10, 20]);
+  const [me, mate] = players as [Browser, Browser];
+  await board(me, 'all/wordy/all');
+  await earn(mate, 'wordy', 30, PERIODS);
+  at('2030-01-10T20:04:59Z');
+  expect(points(await board(me, 'all/wordy/all'))).toEqual([20, 10]);
+  at('2030-01-10T20:05:00Z');
+  expect(points(await board(me, 'all/wordy/all'))).toEqual([50, 10]);
+});
+
 test('a board that was ended while it was being made is not kept', async () => {
   const { players } = await dspOf([10]);
   const { me } = await players[0]!.today();

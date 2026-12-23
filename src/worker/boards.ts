@@ -4,10 +4,12 @@ import { dayAt, periodsOf } from './clock.ts';
 import { Fault } from './fault.ts';
 import { OVERALL, rows, team } from './team.ts';
 
-/** How long a board is shown before it is made again. */
-const FRESH = 60_000;
+const MINUTE = 60_000;
+/** How long a board is shown before it is made again. All time reads everyone who ever played, and
+ * changes the least. */
+const freshFor = (period: string) => (period === 'all' ? 5 : 1) * MINUTE;
 /** How old one may be and still be shown while it is. */
-const STALE = 2 * FRESH;
+const staleAfter = (period: string) => 2 * freshFor(period);
 /** How many a board lists, beside whoever is looking. */
 const LISTED = 50;
 /** How many scores a board keeps the exact places of, and about how many of those below them. */
@@ -119,7 +121,7 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
   };
 }
 
-/** Each board of `wanted`, no more than a minute old. Of many asking for an old one, the first
+/** Each board of `wanted`, no older than `freshFor` says. Of many asking for an old one, the first
  * makes it again and the others are given it as it was. Where there is none yet, or only one so old
  * that someone on it may be long gone, each makes it, all under the first one's stamp, so however
  * many ask it is kept. What is made is kept only if nothing ended it meanwhile, as what the
@@ -137,7 +139,9 @@ async function boards(db: D1Database, wanted: Which[], now: number) {
     wanted.map(async (which) => {
       const key = keyOf(which);
       const saved = results.find((row) => row.key === key);
-      if (saved && saved.made_at > now - FRESH) return JSON.parse(saved.data) as Made;
+      if (saved && saved.made_at > now - freshFor(which.period))
+        return JSON.parse(saved.data) as Made;
+      const stale = now - staleAfter(which.period);
       const stamp = crypto.getRandomValues(new Uint32Array(1))[0]!;
       const making = await db
         .prepare(
@@ -147,9 +151,9 @@ async function boards(db: D1Database, wanted: Which[], now: number) {
            WHERE stamp IS ?4 OR data IS NULL
            RETURNING stamp`,
         )
-        .bind(key, now, stamp, saved?.stamp ?? null, now - STALE)
+        .bind(key, now, stamp, saved?.stamp ?? null, stale)
         .first<{ stamp: number }>();
-      if (saved && !making && saved.made_at > now - STALE) return JSON.parse(saved.data) as Made;
+      if (saved && !making && saved.made_at > stale) return JSON.parse(saved.data) as Made;
       const made = await make(db, which);
       if (making)
         await db
