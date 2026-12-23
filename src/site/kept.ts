@@ -8,13 +8,14 @@ export function recall<Value>(name: string): Value | undefined {
   }
 }
 
-/** Has this browser remember something, or forget it. */
+/** Has this browser remember something, or forget it. What it did before is forgotten first, as it
+ * may be full. */
 export function keep(name: string, value: unknown) {
   try {
-    if (value === undefined) localStorage.removeItem(name);
-    else localStorage.setItem(name, JSON.stringify(value));
+    localStorage.removeItem(name);
+    if (value !== undefined) localStorage.setItem(name, JSON.stringify(value));
   } catch {
-    // It is remembered while the page is open.
+    // The page goes on without it.
   }
 }
 

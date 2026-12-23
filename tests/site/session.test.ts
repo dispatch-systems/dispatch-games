@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Board, Player, Today } from '../../src/api.ts';
 
@@ -65,13 +67,14 @@ const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.
 async function open(cookie = 'signed-in=1', build = '/assets/index-a1.js') {
   page.cookie = cookie;
   vi.resetModules();
-  const [session, answers, shown] = await Promise.all([
+  const [session, answers, shown, entering] = await Promise.all([
     import('../../src/site/session.ts'),
     import('../../src/site/answers.ts'),
     import('../../src/site/asked.ts'),
+    import('../../src/site/entering.ts'),
   ]);
   session.begin(build);
-  return { ...session, ...answers, ...shown };
+  return { ...session, ...answers, ...shown, ...entering };
 }
 /** The same, with a player's day on it. */
 async function openAs(id: number) {
@@ -192,6 +195,17 @@ test('what let someone in isn’t asked for again when their day can’t be read
   await asked('/today').answer(day(1));
   await again;
   expect(theirs()).toBe(1);
+});
+
+test('nobody else’s day is left in a browser that is full', async () => {
+  const site = await openAs(1);
+  localStorage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  const reading = site.load();
+  await asked('/today').answer(day(2));
+  await reading;
+  expect(theirs()).toBeUndefined();
 });
 
 test('a move is shown unless the day went on without it, and none is lost to an older day', async () => {
