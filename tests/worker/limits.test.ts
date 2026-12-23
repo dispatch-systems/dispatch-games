@@ -47,6 +47,8 @@ test('a player who asks for too much is refused, and the others at their address
       asked++;
       return (db[name as keyof D1Database] as () => unknown).bind(db);
     },
+  // Nobody else at the address is kept from anything by it.
+  expect(await browser.get('/api/today')).toMatchObject({ status: 401 });
   });
   const ask = async () => {
     const before = asked;

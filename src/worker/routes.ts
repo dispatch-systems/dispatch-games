@@ -7,7 +7,7 @@ import { boardReads, leaderboard } from './boards.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
-import { within } from './limits.ts';
+import { lineOf, within } from './limits.ts';
 import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, moveReads, today, todayReads } from './plays.ts';
@@ -76,6 +76,9 @@ const owning =
     return answer(asked);
   };
 
+/** What sending an email costs, in the same as `COSTS`. */
+const AN_EMAIL = 2000;
+
 /** Every address the API answers, by method. */
 const ROUTES: Record<string, Answer> = {
   'GET /api/health': ({ db }) => health(db),
@@ -113,7 +116,12 @@ const ROUTES: Record<string, Answer> = {
     const { code, name, station } = await accounts.invitedTo(db, params.code, params.invite);
     return { code, name, station };
   },
-  'POST /api/email': ({ env, sent, now }) => sendCode(env, names.email(sent), now),
+  'POST /api/email': async ({ env, request, sent, now }) => {
+    const address = names.email(sent);
+    // Counted apart, or whoever asks again and again would keep everyone beside them out.
+    await within(env.ADDRESS, `${lineOf(request)} email`, AN_EMAIL);
+    await sendCode(env, address, now);
+  },
   'POST /api/email/check': async ({ db, sent, now }) => {
     const address = names.email(sent);
     const pass = await checkCode(db, address, String(sent.code).replace(/\s/g, ''), now);
@@ -199,8 +207,6 @@ const ROUTES: Record<string, Answer> = {
 /** What answering costs, in the cheapest requests there are, which the rest are. One address may ask
  * for so much a minute, and so may one player, as cloudflare.config.ts says. */
 const COSTS: Record<string, number> = {
-  // An email costs as much as a thousand requests.
-  'POST /api/email': 2000,
   // A password takes long to check or to keep, so that guessing one does.
   'POST /api/sign-in': 20,
   'POST /api/join': 20,
