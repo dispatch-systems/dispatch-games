@@ -36,7 +36,9 @@ export default defineConfig(({ mode }) => ({
     // Its address is a domain of its own, set on Cloudflare.
     workersDev: false,
     previewUrls: false,
-    observability: { enabled: true },
+    // Failures, and not a line for each request: those cost more than the requests do, and hold
+    // the players' IP addresses.
+    observability: { logs: { enabled: true, invocationLogs: false }, issues: { enabled: true } },
     env: {
       DB: bindings.d1(databases[mode ?? 'production']),
       EMAIL: bindings.sendEmail(),
