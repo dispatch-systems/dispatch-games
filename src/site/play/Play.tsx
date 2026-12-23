@@ -120,12 +120,12 @@ function Day({ game, board, by }: { game: Game; board: Board; by: string }) {
       {playing ? (
         <div className="room">
           <div className="stage">
-            <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
             {unsent && (
               <p className="error" role="alert">
                 Couldn’t connect. Try again.
               </p>
             )}
+            <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
           </div>
         </div>
       ) : (

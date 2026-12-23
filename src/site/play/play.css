@@ -56,20 +56,19 @@
   container-type: size;
 }
 
-/* Between the page's buttons and the game, which may come down to the page's very edge. */
+/* Between the page's buttons and the game, which may come down to the page's very edge. It takes no
+   room of the game's, and stays in sight where the page scrolls. */
 .stage > .error {
-  position: absolute;
-  top: -16px;
-  right: 0;
-  left: 0;
-  text-align: center;
-}
-@media (max-height: 529px) {
-  /* The page scrolls, and what is pressed is at the game's foot. */
-  .stage > .error {
-    top: auto;
-    bottom: 0;
-  }
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  width: fit-content;
+  height: 20px;
+  margin: -16px auto -4px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  pointer-events: none;
 }
 
 .over {
