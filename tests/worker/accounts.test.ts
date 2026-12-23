@@ -457,6 +457,9 @@ test('someone removed may only move, and what they earned stays with the DSP the
     { dsp: to.id, points: 5 },
     { dsp: from.id, points: 10 },
   ]);
+  // An owner is told so at once, though someone there has their username.
+  await owner.post('/api/me', { username: 'speedy42' });
+  await taken.post('/api/me', { username: 'speedy42' });
   expect(await owner.post('/api/move', link)).toMatchObject({ error: 'owner' });
 
   // A DSP deleted since takes none of it along to the next.

@@ -324,6 +324,7 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : await names.username(sent);
+  if (player.role === 'owner') throw new Fault('owner', 409);
   await admit(db, dsp.id, username, player.id);
   const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
