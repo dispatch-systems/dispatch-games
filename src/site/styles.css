@@ -130,6 +130,11 @@ i {
   outline-offset: 2px;
 }
 
+/* A browser's own, which a game's board would get from a tap. */
+:focus:not(:focus-visible) {
+  outline: 0;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
