@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { Board, Dsp, Moved, Player, Today } from '../api.ts';
-import { forget, forgetOwn, same } from './answers.ts';
+import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
+import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { forgetSignIn, isSignedIn, keep, recall } from './kept.ts';
 import { go } from './route.tsx';
@@ -40,6 +40,9 @@ function set(next: Session) {
   if (next.is === 'player') {
     if (last.is === 'player' && boardOf(last.today)?.day !== boardOf(next.today)?.day)
       forget('/boards');
+    const { team } = next.today;
+    if (last.is !== 'player' || last.today.team !== team)
+      tell('/boards/dsp/overall/today', { rows: team, mine: null } satisfies Leaderboard);
     // Shown at once the next time the site is opened, while the API is asked.
     keep('today', next.today);
     keep('dsp', dspOf(next.today.me));

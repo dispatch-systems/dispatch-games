@@ -191,7 +191,7 @@ test('a move is shown unless the day went on without it, and none is lost to an 
 test('at midnight the day is asked for until it comes, and its boards are forgotten', async () => {
   const site = await openAs(1);
   site.keepUp();
-  site.tell('/boards/dsp/overall/today', { rows: [] });
+  site.tell('/boards/all/overall/today', { rows: [] });
   site.tell('/players', {});
   await vi.advanceTimersByTimeAsync(MIDNIGHT - NOON);
   await asked('/today').fail();
@@ -202,11 +202,20 @@ test('at midnight the day is asked for until it comes, and its boards are forgot
     await vi.advanceTimersByTimeAsync(1);
     await asked('/today').fail();
   }
-  expect(site.lastAnswer('/boards/dsp/overall/today')).toBeDefined();
+  expect(site.lastAnswer('/boards/all/overall/today')).toBeDefined();
   await vi.advanceTimersByTimeAsync(600_000);
   await asked('/today').answer(day(1, board(0, '2030-01-11')));
-  expect(site.lastAnswer('/boards/dsp/overall/today')).toBeUndefined();
+  expect(site.lastAnswer('/boards/all/overall/today')).toBeUndefined();
   expect(site.lastAnswer('/players')).toBeDefined();
+});
+
+test('the DSP’s own board of the day is what the day last said of it', async () => {
+  const site = await openAs(1);
+  const shown = () => site.lastAnswer('/boards/dsp/overall/today')?.answer;
+  expect(shown()).toEqual({ rows: [], mine: null });
+  const team = [{ rank: 1, name: 'player1', sub: '', points: 80, me: true }];
+  site.take('wordy', { board: board(1), team });
+  expect(shown()).toEqual({ rows: team, mine: null });
 });
 
 /** The page of a DSP's players, whose roles are changed as an owner would. */
