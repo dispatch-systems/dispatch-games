@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Dsp } from '../../api.ts';
 import { ask } from '../ask.ts';
 import { Link } from '../route.tsx';
-import { lastDsp, load } from '../session.ts';
+import { enter, lastDsp } from '../session.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
 
@@ -47,7 +47,7 @@ export function SignIn({ code, back = '/' }: { code?: string; back?: string | ((
         action="Sign in"
         send={async (said) => {
           await ask('/sign-in', { code: dsp?.code, ...said });
-          await load();
+          await enter();
         }}
       >
         {!dsp && (

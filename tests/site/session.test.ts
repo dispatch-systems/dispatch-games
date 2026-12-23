@@ -209,33 +209,88 @@ test('at midnight the day is asked for until it comes, and its boards are forgot
   expect(site.lastAnswer('/players')).toBeDefined();
 });
 
+/** The page of a DSP's players, whose roles are changed as an owner would. */
+function roles(site: Awaited<ReturnType<typeof open>>, path = '/players') {
+  type Roles = Record<string, string>;
+  return {
+    shown: () => site.lastAnswer(path)?.answer,
+    change: (name: string, role: string) =>
+      void site.showAs<Roles>(
+        path,
+        (all) => ({ ...all, [name]: role }),
+        () => site.askAs(`/${name}/${role}`, {}),
+      ),
+  };
+}
+
 test('changes are shown at once, sent in order, and undone where they fail', async () => {
   const site = await openAs(1);
-  const shown = () => site.lastAnswer('/players')!.answer;
-  const change = (role: string) =>
-    site.showAs('/players', role, () => site.askAs(`/role/${role}`, {}));
-  site.tell('/players', 'player');
-  change('manager');
-  change('owner');
-  expect(shown()).toBe('owner');
-  await heard();
-  // The second waits for the first.
-  expect(waiting.map(({ path }) => path)).toEqual(['/role/manager']);
-  await asked('/role/manager').answer({});
-  expect(shown()).toBe('owner');
-  await asked('/role/owner').fail();
-  expect(shown()).toBe('player');
-  // And the API has the last word.
-  await asked('/players').answer({ role: 'manager' });
-  expect(shown()).toEqual({ role: 'manager' });
-  change('player');
-  await heard();
-  await asked('/role/player').fail();
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player', bo: 'player' });
+  change('ann', 'manager');
+  change('bo', 'manager');
+  change('ann', 'player');
+  expect(shown()).toEqual({ ann: 'player', bo: 'manager' });
+  // Each waits for the one before it.
+  expect(waiting.map(({ path }) => path)).toEqual(['/ann/manager']);
+  await asked('/ann/manager').answer({});
+  await asked('/bo/manager').fail();
+  expect(shown()).toEqual({ ann: 'player', bo: 'player' });
+  await asked('/ann/player').fail();
+  // What was done stays, though the API can't say how it is.
   await asked('/players').fail();
   expect(site.lastAnswer('/players')).toMatchObject({
-    answer: { role: 'manager' },
+    answer: { ann: 'manager', bo: 'player' },
     failed: 'unreachable',
   });
+});
+
+test('changes one player left behind are neither sent nor undone for the next', async () => {
+  const site = await openAs(1);
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player' });
+  change('ann', 'manager');
+  change('ann', 'player');
+  const first = asked('/ann/manager');
+  const entering = site.enter();
+  await asked('/today').answer(day(2));
+  await entering;
+  site.tell('/players', { cy: 'player' });
+  await first.answer({ error: 'other_player' }, 409);
+  expect(shown()).toEqual({ cy: 'player' });
+  expect(waiting).toEqual([]);
+});
+
+test('an older answer about the day never takes the place of a newer', async () => {
+  const site = await openAs(1);
+  const tomorrow = day(1, board(0, '2030-01-11'));
+  const [before, after] = [site.load(), site.load()];
+  const older = asked('/today');
+  await asked('/today').answer(tomorrow);
+  await older.answer(day(1));
+  await asked('/today').answer(tomorrow);
+  await Promise.all([before, after]);
+  expect(kept.get('today')).toContain('2030-01-11');
+  // Nor of being told that they were removed.
+  const reading = failure(site.load());
+  const removing = failure(site.askAs('/players'));
+  const removed = { error: 'removed', me: player(1) };
+  await asked('/players').answer(removed, 403);
+  await asked('/today').answer(day(1));
+  await asked('/today').answer(removed, 403);
+  expect([await reading, await removing]).toEqual(['removed', 'removed']);
+  expect(theirs()).toBeUndefined();
+});
+
+test('signing out is for whoever is shown', async () => {
+  const site = await openAs(1);
+  const out = failure(site.signOut());
+  const sent = asked('/sign-out');
+  expect(sent.by).toBe('1');
+  await sent.answer({ error: 'other_player' }, 409);
+  await asked('/today').answer(day(2));
+  expect(await out).toBe('other_player');
+  expect(theirs()).toBe(2);
 });
 
 test('the API’s own failure is as good as no answer, as what was sent may have been done', async () => {

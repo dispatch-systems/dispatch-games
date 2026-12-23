@@ -21,8 +21,14 @@ export const waitingOf = ({ dsps }: Overview) =>
 export function Dsps({ all, again }: Looked) {
   const [open, setOpen] = useState<AdminDsp>();
   const answer = (dsp: AdminDsp, changes: Partial<AdminDsp>, what: string, sent: object) => {
-    const dsps = all.dsps.map((each) => (each === dsp ? { ...each, ...changes } : each));
-    showAs('/admin', { ...all, dsps }, () => ask(`/admin/dsps/${dsp.id}/${what}`, sent));
+    void showAs(
+      '/admin',
+      ({ dsps, ...rest }: Overview) => ({
+        ...rest,
+        dsps: dsps.map((each) => (each.id === dsp.id ? { ...each, ...changes } : each)),
+      }),
+      () => ask(`/admin/dsps/${dsp.id}/${what}`, sent),
+    );
   };
   const waiting = waitingOf(all);
   return (

@@ -20,17 +20,14 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
     setLink(`${location.origin}/r/${token}`);
   };
 
-  /** Everyone with someone as they now are, or without them. */
-  const having = (changes: Partial<Mate> | null, others?: Partial<Mate>): Players => {
+  /** Shows someone as they now are, or without them. */
+  const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
     const everyone = lastAnswer('/players')!.answer as Players;
     const players = everyone.players.flatMap((each) => {
       if (each.id !== id) return [others && each.id === me.id ? { ...each, ...others } : each];
       return changes ? [{ ...each, ...changes }] : [];
     });
-    return { ...everyone, players };
-  };
-  const show = (...now: Parameters<typeof having>) => {
-    tell('/players', having(...now));
+    tell('/players', { ...everyone, players });
     close();
   };
 
@@ -112,7 +109,14 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
             <button
               type="button"
               onClick={() => {
-                showAs('/players', having({ role }), () => ask('role', { role }));
+                void showAs(
+                  '/players',
+                  ({ players, ...rest }: Players): Players => ({
+                    ...rest,
+                    players: players.map((each) => (each.id === id ? { ...each, role } : each)),
+                  }),
+                  () => ask('role', { role }),
+                );
                 close();
               }}
             >

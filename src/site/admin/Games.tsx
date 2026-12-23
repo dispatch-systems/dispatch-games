@@ -10,8 +10,14 @@ const FEW = 30;
 /** Every game: whether it is shown, how many played it today, and how long its list lasts. */
 export function Games({ all }: { all: Overview }) {
   const show = (game: string, shown: boolean) => {
-    const games = all.games.map((each) => (each.game === game ? { ...each, shown } : each));
-    showAs('/admin', { ...all, games }, () => ask(`/admin/games/${game}`, { shown }));
+    void showAs(
+      '/admin',
+      ({ games, ...rest }: Overview) => ({
+        ...rest,
+        games: games.map((each) => (each.game === game ? { ...each, shown } : each)),
+      }),
+      () => ask(`/admin/games/${game}`, { shown }),
+    );
   };
   return (
     <ul className="list">

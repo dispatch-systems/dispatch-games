@@ -19,14 +19,18 @@ const SOON = 15_000;
 
 let session: Session = { is: 'unknown' };
 let loaded = 0;
-/** How many moves were taken in. */
-let taken = 0;
+/** How many times the day was asked for, and the last of those that something newer is known since. */
+let reads = 0;
+let outdated = 0;
+/** Whose day the browser had when this page last kept one. */
+let left: string | undefined;
 const watching = new Set<() => void>();
 
 /** Whose what is shown is: another account's or DSP's isn't theirs to see. */
 export const whose = (me?: Player) => me && `${me.id} ${me.dsp.id}`;
 const shown = () =>
   session.is === 'player' ? session.today.me : session.is === 'removed' ? session.me : undefined;
+const keptBy = () => whose(recall<Today>('today')?.me);
 const boardOf = (today?: Today): Board | undefined => today && Object.values(today.games)[0];
 
 function set(next: Session) {
@@ -41,6 +45,7 @@ function set(next: Session) {
     keep('dsp', dspOf(next.today.me));
   } else if (next.is !== 'unknown') keep('today', undefined);
   if (next.is === 'nobody') forgetSignIn();
+  left = keptBy();
   for (const changed of watching) changed();
 }
 const dspOf = ({ dsp: { code, name, station } }: Player): Dsp => ({ code, name, station });
@@ -82,7 +87,10 @@ async function noticing<Answer>(asking: Promise<Answer>) {
 }
 function notice({ code, more }: Refusal) {
   if (code === 'signed_out') set({ is: 'nobody' });
-  if (code === 'removed') set({ is: 'removed', me: more.me as Player });
+  if (code === 'removed') {
+    outdated = reads;
+    set({ is: 'removed', me: more.me as Player });
+  }
   // Another tab signed someone else in.
   if (code === 'other_player') enter().catch(() => undefined);
 }
@@ -93,11 +101,11 @@ export const askAs = <Answer = object>(path: string, sent?: object) =>
 
 /** Reads the day again, and says how it is. */
 export async function load(): Promise<Today> {
-  const before = taken;
+  const read = ++reads;
   try {
     const today = await noticing(ask<Today>('/today'));
-    // A move made since may not be in it.
-    if (taken !== before) return await load();
+    if (read <= outdated) return await load();
+    outdated = read;
     loaded = Date.now();
     set({ is: 'player', today });
     return today;
@@ -135,7 +143,7 @@ export function take(game: string, { board, team }: Moved) {
   const { today } = session;
   const known = today.games[game];
   if (known?.day !== board.day || known.turn > board.turn) return;
-  taken++;
+  outdated = reads;
   if (team) forget('/boards');
   const games = { ...today.games, [game]: board };
   set({ is: 'player', today: { ...today, games, team: team ?? today.team } });
@@ -149,7 +157,7 @@ export function change(me: Partial<Player>) {
 
 /** Signs out here. */
 export async function signOut() {
-  await ask('/sign-out', {});
+  await askAs('/sign-out', {});
   set({ is: 'nobody' });
 }
 
@@ -179,7 +187,7 @@ export function keepUp() {
   const back = () => {
     if (document.hidden) return;
     // Another tab may have signed in, or out.
-    const other = whose(recall<Today>('today')?.me) !== whose(shown());
+    const other = keptBy() !== left;
     const old = session.is === 'player' && Date.now() - loaded > STALE;
     if (other || old || session.is === 'unknown') reload();
   };

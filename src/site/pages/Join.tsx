@@ -3,7 +3,7 @@ import type { Dsp, Player } from '../../api.ts';
 import { ask, Refusal } from '../ask.ts';
 import { useAsked } from '../asked.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
-import { askAs, enter, load, reload, useSession } from '../session.ts';
+import { askAs, enter, reload, useSession } from '../session.ts';
 import { Account, Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
 import { Unreachable } from '../ui/Unreachable.tsx';
@@ -75,7 +75,7 @@ function Move({ me, dsp, invited }: { me: Player; dsp: Dsp; invited: Invited }) 
             if (failure instanceof Refusal && failure.code === 'username_taken') setRenames(true);
             throw failure;
           }
-          await load();
+          await enter();
           go('/', { instead: true });
         }}
       >

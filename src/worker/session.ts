@@ -49,6 +49,13 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
   return kept(value);
 }
 
+/** Refuses what a page asks for someone else. It says whose it is, as another of the browser's may
+ * have signed someone in since. */
+function meantFor(request: Request, player: number) {
+  const meant = request.headers.get('x-player');
+  if (meant && Number(meant) !== player) throw new Fault('other_player', 409);
+}
+
 /** Who sent the request, and the cookies to renew theirs with when that is due. */
 export async function signedIn(db: D1Database, request: Request, now: number) {
   const value = held(request, COOKIE);
@@ -73,9 +80,7 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
   const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
   const dsp = { id, code, name, station, verified: !!verified };
   const player: Player = { ...rest, removed: !!removed, dsp };
-  // A page says whose it is, as another of the browser's may have signed someone else in since.
-  const meant = request.headers.get('x-player');
-  if (meant && Number(meant) !== player.id) throw new Fault('other_player', 409);
+  meantFor(request, player.id);
   if (renewed > now - RENEW) return { player };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
   return { player, renew: kept(value) };
@@ -84,9 +89,13 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
 /** Signs this browser out. */
 export async function signOut(db: D1Database, request: Request) {
   const value = held(request, COOKIE);
-  if (value)
-    await db
-      .prepare('DELETE FROM sessions WHERE token=?')
-      .bind(await digest(value))
-      .run();
+  if (!value) return;
+  const key = await digest(value);
+  const row = await db
+    .prepare('SELECT player FROM sessions WHERE token=?')
+    .bind(key)
+    .first<{ player: number }>();
+  if (!row) return;
+  meantFor(request, row.player);
+  await db.prepare('DELETE FROM sessions WHERE token=?').bind(key).run();
 }

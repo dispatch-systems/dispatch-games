@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Report } from '../../api.ts';
+import type { Overview, Report } from '../../api.ts';
 import { GAMES } from '../../games/index.ts';
 import { ask } from '../ask.ts';
 import { showAs } from '../asked.ts';
@@ -17,8 +17,14 @@ function about({ kind, detail, days }: Report) {
 export function Reports({ all, again }: Looked) {
   const [renaming, setRenaming] = useState<Report>();
   const settle = (report: Report, remove = false) => {
-    const reports = all.reports.filter((each) => each !== report);
-    showAs('/admin', { ...all, reports }, () => ask(`/admin/reports/${report.id}`, { remove }));
+    void showAs(
+      '/admin',
+      ({ reports, ...rest }: Overview) => ({
+        ...rest,
+        reports: reports.filter(({ id }) => id !== report.id),
+      }),
+      () => ask(`/admin/reports/${report.id}`, { remove }),
+    );
   };
   if (!all.reports.length) return <p className="dim">No reports</p>;
   return (

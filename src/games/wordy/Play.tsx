@@ -39,13 +39,15 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (covered || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!/^([a-z]|Backspace|Enter)$/i.test(event.key)) return;
     if (event.key === 'Enter') {
       // One of the page's other buttons is pressed by it.
       const { target } = event;
       if (target instanceof HTMLElement && target.closest('a, button:not(.keys *)')) return;
-      event.preventDefault();
-      if (event.repeat) return;
     }
+    // Backspace goes back a page in some browsers.
+    event.preventDefault();
+    if (event.key === 'Enter' && event.repeat) return;
     void press(event.key);
   });
   useEffect(() => {

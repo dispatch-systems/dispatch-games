@@ -221,6 +221,10 @@ test('a page left open for one player does nothing for the next to sign in', asy
   expect(refused.status).toBe(409);
   expect(await refused.json()).toEqual({ error: 'other_player' });
   expect((await rename(after)).status).toBe(200);
+  // Nor does it sign them out.
+  const headers = { 'x-player': String(before.id) };
+  const out = await after.fetch('/api/sign-out', { method: 'POST', headers, body: '{}' });
+  expect(out.status).toBe(409);
   expect((await after.today()).me.username).toBe(`now${after.id}`);
 });
 
