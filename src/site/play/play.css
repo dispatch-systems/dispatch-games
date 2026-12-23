@@ -53,12 +53,20 @@
   container-type: size;
 }
 
+/* Between the page's buttons and the game, which may come down to the page's very edge. */
 .stage > .error {
   position: absolute;
+  top: -16px;
   right: 0;
-  bottom: 0;
   left: 0;
   text-align: center;
+}
+@media (max-height: 529px) {
+  /* The page scrolls, and what is pressed is at the game's foot. */
+  .stage > .error {
+    top: auto;
+    bottom: 0;
+  }
 }
 
 .over {
