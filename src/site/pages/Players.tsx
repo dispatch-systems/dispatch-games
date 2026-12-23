@@ -61,7 +61,12 @@ export default function Players() {
           <h2>{many(answer.players.length, 'player')}</h2>
           <ul className="list">
             {answer.players.map((mate) => (
-              <Line key={mate.id} mate={mate} manage={mayManage(mate) ? setOpen : undefined} />
+              <Line
+                key={mate.id}
+                mate={mate}
+                joined={on(mate.joined)}
+                manage={mayManage(mate) ? setOpen : undefined}
+              />
             ))}
           </ul>
         </>
@@ -73,15 +78,21 @@ export default function Players() {
   );
 }
 
+interface LineProps {
+  mate: Mate;
+  /** When, which is said otherwise on another day. */
+  joined: string;
+  manage?: (mate: Mate) => void;
+}
 /** Someone at the DSP. There can be hundreds, so each is drawn again only when it changes. */
-const Line = memo(({ mate, manage }: { mate: Mate; manage?: (mate: Mate) => void }) => (
+const Line = memo(({ mate, joined, manage }: LineProps) => (
   <li>
     <span className="who">
       <strong>{mate.username}</strong>
       {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
     </span>
     <span className="fact strong">{ROLES[mate.role]}</span>
-    <span className="fact joined">Joined {on(mate.joined)}</span>
+    <span className="fact joined">Joined {joined}</span>
     {manage ? (
       <button type="button" className="btn second slim" onClick={() => manage(mate)}>
         Manage
