@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Dsp, Player } from '../../api.ts';
 import { Refusal } from '../ask.ts';
-import { useAsked } from '../asked.ts';
+import { through, useAsked } from '../asked.ts';
 import { useEntering } from '../entering.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
 import { askAs, enter, reload, useSession } from '../session.ts';
@@ -21,10 +21,8 @@ export function Join(invited: Invited) {
   const [known, setKnown] = useState(false);
   const { answer: dsp, failed, again } = useAsked<Dsp>(addressOf(invited), 60_000);
 
-  if (!dsp) {
-    if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
-    return failed ? <Unreachable again={again} /> : null;
-  }
+  if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
+  if (!dsp) return failed ? <Unreachable again={again} /> : null;
   if (session.is === 'unknown') return session.failed && <Unreachable again={reload} />;
   if (session.is === 'nobody')
     return known ? (
@@ -49,7 +47,7 @@ function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: () =>
         action="Join"
         send={({ username = '', password = '', ...names }) => {
           const by = { code: dsp.code, username, password };
-          return enterBy('/join', { ...invited, ...by, ...names }, by);
+          return through(addressOf(invited), enterBy('/join', { ...invited, ...by, ...names }, by));
         }}
       >
         <Account />
@@ -72,7 +70,7 @@ function Move({ me, dsp, invited }: { me: Player; dsp: Dsp; invited: Invited }) 
         action="Move"
         send={async (said) => {
           try {
-            await askAs('/move', { ...invited, ...said });
+            await through(addressOf(invited), askAs('/move', { ...invited, ...said }));
           } catch (failure) {
             if (failure instanceof Refusal && failure.code === 'username_taken') setRenames(true);
             throw failure;

@@ -60,6 +60,17 @@ export async function changeAt<Answer>(path: string, send: () => Promise<Answer>
   }
 }
 
+/** Waits for something done by the link at `path`, which is shown as ended where it has since. */
+export async function through<Answer>(path: string, sending: Promise<Answer>) {
+  try {
+    return await sending;
+  } catch (failure) {
+    if (failure instanceof Refusal && /^no_(invite|reset)$/.test(failure.code))
+      tellFailed(path, failure.code);
+    throw failure;
+  }
+}
+
 /** Shows a change to the answer at `path` while `send` has the API make it. Changes go one after
  * another, as one may undo the one before. After the last of them the API says how it is. */
 export async function showAs<Answer>(

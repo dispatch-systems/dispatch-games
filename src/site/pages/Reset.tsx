@@ -1,4 +1,4 @@
-import { useAsked } from '../asked.ts';
+import { through, useAsked } from '../asked.ts';
 import { useEntering } from '../entering.ts';
 import { go, Link } from '../route.tsx';
 import { Field, Form } from '../ui/Form.tsx';
@@ -13,10 +13,8 @@ export function Reset({ token }: { token: string }) {
     60_000,
   );
   const enterBy = useEntering();
-  if (!answer) {
-    if (failed === 'no_reset') return <Ended />;
-    return failed ? <Unreachable again={again} /> : null;
-  }
+  if (failed === 'no_reset') return <Ended />;
+  if (!answer) return failed ? <Unreachable again={again} /> : null;
   return (
     <Solo>
       <DspChip dsp={answer} big />
@@ -25,7 +23,7 @@ export function Reset({ token }: { token: string }) {
         action="Save"
         send={async ({ password = '' }) => {
           const { code, username } = answer;
-          await enterBy(path, { password }, { code, username, password });
+          await through(path, enterBy(path, { password }, { code, username, password }));
           go('/', { instead: true });
         }}
       >
