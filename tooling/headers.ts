@@ -11,9 +11,12 @@ export interface Site {
 /** Each DSP's dashboard, whose Games page shows the site. */
 const DASHBOARDS = 'https://*.dspdispatch.com';
 
-/** The rules every file is served with, as Cloudflare reads them from `_headers`. The API's
- * answers are the Worker's own. */
-export function headers({ test, embeddedBy = DASHBOARDS }: Site) {
+/** The most rules Cloudflare reads. It skips the rest. */
+const MOST = 100;
+
+/** The rules every file is served with, as Cloudflare reads them from `_headers`: `named` are the
+ * files with a name made from what is in them. The API's answers are the Worker's own. */
+export function headers({ test, embeddedBy = DASHBOARDS }: Site, named: string[]) {
   const policy = [
     "default-src 'none'",
     "script-src 'self'",
@@ -26,6 +29,7 @@ export function headers({ test, embeddedBy = DASHBOARDS }: Site) {
     "form-action 'self'",
     `frame-ancestors ${embeddedBy}`,
   ].join('; ');
+  if (named.length >= MOST) throw new Error(`Cloudflare reads ${MOST} rules, and there are more.`);
   return [
     '/*',
     `  Content-Security-Policy: ${policy}`,
@@ -35,9 +39,16 @@ export function headers({ test, embeddedBy = DASHBOARDS }: Site) {
     '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     // The test site is not for search engines.
     ...(test ? ['  X-Robots-Tag: noindex'] : []),
-    // Named by what is in them, so they never change.
-    '/assets/*',
-    '  Cache-Control: public, max-age=31536000, immutable',
+    // The page, asked about each time. Cloudflare would add a script to it, which the policy
+    // refuses, and take away the ETag that saves sending it again.
+    '  Cache-Control: public, max-age=0, must-revalidate, no-transform',
+    // These never change. Each is named, as an address without a file gets the page, and a script
+    // asked for while a release spreads would be the page for a year.
+    ...named.flatMap((file) => [
+      `/${file}`,
+      '  ! Cache-Control',
+      '  Cache-Control: public, max-age=31536000, immutable',
+    ]),
     '',
   ].join('\n');
 }
@@ -47,8 +58,12 @@ export function headersFile(site: Site): Plugin {
   return {
     name: 'headers-file',
     applyToEnvironment: (environment) => environment.name === 'client',
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName: '_headers', source: headers(site) });
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const named = Object.keys(bundle).filter((file) => file.startsWith('assets/'));
+        this.emitFile({ type: 'asset', fileName: '_headers', source: headers(site, named) });
+      },
     },
   };
 }
