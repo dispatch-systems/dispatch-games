@@ -1,4 +1,4 @@
-import { StrictMode, Suspense } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { keep, recall } from './kept.ts';
@@ -17,12 +17,12 @@ addEventListener('vite:preloadError', (event) => {
 
 begin();
 keepUp();
+// What isn't loaded yet is waited for without a `Suspense`, which would keep the page blank for
+// 300 ms, however soon it came.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Caught>
-      <Suspense>
-        <App />
-      </Suspense>
+      <App />
     </Caught>
   </StrictMode>,
 );
