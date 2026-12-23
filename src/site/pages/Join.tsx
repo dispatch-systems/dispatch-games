@@ -30,7 +30,7 @@ export function Join({ known, ...invited }: Invited & { known: boolean }) {
   if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
   if (!dsp) return failed ? <Unreachable again={again} /> : <Solo />;
   if (session.is === 'unknown') return session.failed ? <Unreachable again={reload} /> : <Solo />;
-  if (session.is === 'nobody')
+  if (session.is !== 'player' && session.is !== 'removed')
     return known ? (
       <SignIn at={dsp} back={page} />
     ) : (

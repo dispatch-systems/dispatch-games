@@ -46,6 +46,8 @@ test('a page that lacks files of its own is loaded again once, each time later',
     listening.delete(listener)) satisfies Listen);
   const later = vi.fn();
   vi.stubGlobal('setTimeout', later);
+  // By itself, in no other page.
+  for (const name of ['self', 'top']) vi.stubGlobal(name, globalThis);
   const miss = (target: object) => {
     for (const missed of listening) missed({ target });
   };

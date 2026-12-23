@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     projects: [
       {
+        define: { EMBEDDED_BY: JSON.stringify(['https://*.dashboard.test']) },
         plugins: [shortWords()],
         test: { name: 'node', include: ['tests/{,games/,site/}*.test.ts'] },
       },

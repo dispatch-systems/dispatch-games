@@ -1,5 +1,6 @@
 import type { Today } from '../api.ts';
 import { ask } from './ask.ts';
+import { askWho, isFramed } from './frame.ts';
 import { signedInAs } from './kept.ts';
 import { loadScreensAt } from './play/screens.ts';
 
@@ -13,6 +14,10 @@ export const early = signedInAs() ? askToday() : undefined;
 early?.asked.catch(() => undefined);
 // The game that is opened by its address, too.
 if (early) void loadScreensAt(location.pathname);
+
+/** Who is at the dashboard that holds the site, asked as early. */
+export const earlyWho = isFramed ? askWho() : undefined;
+earlyWho?.catch(() => undefined);
 
 /** What the API is asked of an invite, and of a link to a new password. */
 export const inviteAt = (code: string, invite: string) => `/dsps/${code}/${invite}`;

@@ -10,7 +10,15 @@
   margin-top: 30px;
 }
 
+.profile .dashboard {
+  display: none;
+}
+
 @media (max-width: 720px) {
+  .profile .dashboard {
+    display: inline-flex;
+  }
+
   .profile > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 44px;

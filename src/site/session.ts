@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from 'react';
-import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
+import type { Arrival, Board, Dsp, Entered, Leaderboard, Moved, Player, Today } from '../api.ts';
 import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { forgetDrafts } from './draft.ts';
-import { askToday, early } from './early.ts';
+import { askToday, early, earlyWho } from './early.ts';
+import { askTicket, askWho, isFramed, type Who } from './frame.ts';
 import { forgetSignIn, keep, recall, signedInAs } from './kept.ts';
 import { go } from './route.tsx';
 
-/** Who is here. Nobody knows until the API has said, and `failed` is that it couldn't. */
+/** Who is here. Nobody knows until the API has said, and `failed` is that it couldn't. In a dashboard
+ * they may be `new`, and still to pick a username, or its platform owner. */
 export type Session =
   | { is: 'unknown'; failed?: boolean }
   | { is: 'nobody' }
+  | { is: 'new'; arrival: Arrival }
+  | { is: 'admin' }
   | { is: 'removed'; me: Player }
   | { is: 'player'; today: Today };
 
@@ -30,6 +34,15 @@ let outdated = 0;
 /** The build of the site this is, by the address of its first script. */
 let build: string;
 const watching = new Set<() => void>();
+
+/** Who is at the dashboard that holds the site, and the player this browser last knew them as. */
+interface Member {
+  who: Who;
+  player?: number;
+}
+let member: Member | undefined;
+/** Whether whoever is signed in is who the site is for: in a dashboard that is who it says. */
+const isTheirs = () => !isFramed || (!!member?.player && member.player === signedInAs());
 
 /** Whose what is shown is: another account's or DSP's isn't theirs to see. */
 export const whose = (me?: Player) => me && `${me.id} ${me.dsp.id}`;
@@ -96,6 +109,9 @@ async function noticing<Answer>(asking: Promise<Answer>, isNews = () => true) {
   throw new Refusal('late');
 }
 function notice({ code, more }: Refusal) {
+  // A dashboard says who is there, whoever else is signed in, or nobody.
+  if (isFramed && /^(signed_out|other_player)$/.test(code))
+    return void letIn().catch(() => undefined);
   if (code === 'signed_out') set({ is: 'nobody' });
   if (code === 'removed') {
     outdated = reads;
@@ -116,7 +132,9 @@ export function askAs<Answer = object>(path: string, sent?: object) {
 }
 
 /** Reads the day again, and says how it is. */
-export async function load({ asked, by } = askToday()): Promise<Today> {
+export async function load(given?: ReturnType<typeof askToday>): Promise<Today> {
+  if (!isTheirs()) return letIn();
+  const { asked, by } = given ?? askToday();
   const read = ++reads;
   const isNews = () => read > outdated && signedInAs() === by;
   try {
@@ -129,12 +147,77 @@ export async function load({ asked, by } = askToday()): Promise<Today> {
     return today;
   } catch (failure) {
     if (failure instanceof Refusal && failure.code === 'late' && !isNews()) return load();
+    if (letting) return letting;
     if (session.is === 'unknown') set({ is: 'unknown', failed: true });
     throw failure;
   }
 }
-/** The same, where nothing waits for it. */
-export const reload = () => void load().catch(() => undefined);
+/** The same, where nothing waits for it. A dashboard that never said who is there is asked first. */
+export const reload = () =>
+  isFramed && !member ? void meet(askWho()) : void load().catch(() => undefined);
+
+/** Lets in whoever is at the dashboard, by a ticket of its. All who wait for that wait for one. */
+let letting: Promise<Today> | undefined;
+export function letIn() {
+  if (letting) return letting;
+  const mine = byTicket().finally(() => {
+    if (letting === mine) letting = undefined;
+  });
+  return (letting = mine);
+}
+async function byTicket() {
+  // What someone new is asked, while that is found out.
+  void import('./pages/Arrive.tsx').catch(() => undefined);
+  let given: Entered;
+  try {
+    // Few come by one, so what trades it is loaded while it is made.
+    const [{ trade }, ticket] = await Promise.all([import('./trade.ts'), askTicket()]);
+    given = await trade(ticket);
+  } catch (failure) {
+    // Whoever is signed in here isn't who is there.
+    set({ is: 'unknown', failed: true });
+    throw failure;
+  }
+  return welcome(given);
+}
+/** Shows what let in whoever is at the dashboard gave them. */
+export async function welcome({ arrival, admin, ...day }: Entered): Promise<Today> {
+  if (arrival || admin) {
+    set(arrival ? { is: 'new', arrival } : { is: 'admin' });
+    throw new Refusal('new');
+  }
+  const player = signedInAs();
+  // Another tab may have signed someone else in since, or the browser keep no cookies.
+  if (!player || (day.me && day.me.id !== player)) {
+    set({ is: 'unknown', failed: true });
+    throw new Error('Nobody was signed in.');
+  }
+  member = { who: member!.who, player };
+  keep('member', member);
+  if (!day.me) {
+    // They are in, and reading it may have to let them in again.
+    letting = undefined;
+    return load();
+  }
+  outdated = reads;
+  loaded = Date.now();
+  set({ is: 'player', today: day as Today });
+  return day as Today;
+}
+/** Finds out from the dashboard who is there. Whoever this browser already has signed in is shown at
+ * once, and until then nobody is: the last one here may be someone else. */
+async function meet(asking: Promise<Who>) {
+  try {
+    member = { who: await asking };
+  } catch {
+    return set({ is: 'unknown', failed: true });
+  }
+  const { who } = member;
+  const last = recall<Member>('member');
+  if (who && last?.who?.dsp === who.dsp && last.who.member === who.member) member = last;
+  if (isTheirs()) return open(member.player!);
+  letIn().catch(() => undefined);
+}
 
 /** Shows the day of whoever has just come to be signed in, which what let them in answers with, or
  * reads it. Where that can't be, it is all there is left to ask for: what let them in may work only
@@ -160,8 +243,13 @@ export function begin(script: string) {
   build = script;
   // Another build may have kept a day that this one can't show.
   if (recall('build') !== build) keep('today', undefined);
+  if (earlyWho) return void meet(earlyWho);
   const by = signedInAs();
   if (!by) return set({ is: 'nobody' });
+  open(by);
+}
+/** Shows the day of whoever is signed in as this browser last had it, and how it is now. */
+function open(by: number) {
   const today = recall<Today>('today');
   if (today?.me.id === by && (boardOf(today)?.resetsAt ?? 0) > Date.now())
     set({ is: 'player', today });
@@ -231,7 +319,9 @@ export function keepUp() {
   };
   const back = () => {
     next();
-    if (document.hidden) return;
+    if (document.hidden || session.is === 'new' || session.is === 'admin') return;
+    // It is still to say who is there, or never did.
+    if (isFramed && session.is === 'unknown') return void (session.failed && reload());
     // Another tab may have signed in, or out.
     const other = signedInAs() !== shown()?.id;
     const day = session.is === 'player' && boardOf(session.today);

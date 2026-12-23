@@ -18,7 +18,14 @@ export function EditDsp({ everyone, close }: { everyone?: Players; close: () => 
           {many(everyone.players.length, 'player')} and all their scores go with it.
         </p>
         <Form action="Delete DSP" danger send={(said) => deleteWith('/dsp/delete', said)}>
-          <Field label="Password" name="password" type="password" autoComplete="current-password" />
+          {me.hasPassword && (
+            <Field
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+            />
+          )}
         </Form>
       </Sheet>
     );

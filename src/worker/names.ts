@@ -69,11 +69,7 @@ export const personName = (from: Said, name: 'first' | 'last') =>
 
 /** What is left of something without the letters a name can't have, and no longer than one may be. */
 const cleaned = (value: unknown, not: RegExp, most: number) =>
-  [
-    ...String(value ?? '')
-      .normalize('NFC')
-      .replace(not, ''),
-  ]
+  [...(typeof value === 'string' ? value : '').normalize('NFC').replace(not, '')]
     .slice(0, most)
     .join('')
     .trim();

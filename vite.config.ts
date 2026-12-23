@@ -1,6 +1,7 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { embeddedBy } from './tooling/embedded.ts';
 import { headersFile } from './tooling/headers.ts';
 import { pageScripts } from './tooling/scripts.ts';
 import { version } from './tooling/version.ts';
@@ -33,12 +34,15 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  define: { VERSION: JSON.stringify(version()) },
+  define: {
+    VERSION: JSON.stringify(version()),
+    EMBEDDED_BY: JSON.stringify(embeddedBy(mode)),
+  },
   plugins: [
     react(),
     cloudflare(),
     shortWords(),
     pageScripts(),
-    headersFile({ test: mode === 'dev', embeddedBy: process.env.EMBEDDED_BY }),
+    headersFile({ test: mode === 'dev', embeddedBy: embeddedBy(mode) }),
   ],
 }));

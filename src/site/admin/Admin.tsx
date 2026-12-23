@@ -47,7 +47,11 @@ function Opened() {
       </Solo>
     );
   if (!all) return failed ? <Unreachable again={again} /> : null;
-  const waiting = { DSPs: waitingOf(all).length, Games: 0, Reports: all.reports.length };
+  const waiting = {
+    DSPs: waitingOf(all).length + all.unlinked.length,
+    Games: 0,
+    Reports: all.reports.length,
+  };
   return (
     <div className="app">
       <Bar name="Games admin" home="/admin">

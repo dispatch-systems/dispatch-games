@@ -63,8 +63,8 @@ export function ticketOf(secret: string, given: unknown, now: number): Ticket {
   const until = at + TICKET + APART;
   if (now > until || now < at - APART) throw ended();
   if (kind === 'admin') return { id, until, who: undefined };
-  if (kind !== 'member' || !dsp || !member) throw ended();
-  return { id, until, who: { dsp: String(dsp), member: String(member) } };
+  if (kind !== 'member' || typeof dsp !== 'string' || typeof member !== 'string') throw ended();
+  return { id, until, who: { dsp, member } };
 }
 
 /** What lets someone new pick a username, once. */

@@ -10,6 +10,7 @@ const FAULTS: Record<string, Fault> = {
   invalid_username: { field: 'username', text: 'Use 3 to 16 letters, numbers or _.' },
   bad_username: { field: 'username', text: 'Pick another username.' },
   no_player: { field: 'username', text: 'Nobody here has that username.' },
+  not_yours: { field: 'username', text: 'That account is someone else’s.' },
   invalid_password: { field: 'password', text: 'Use 8 to 100 characters.' },
   invalid_next: { field: 'next', text: 'Use 8 to 100 characters.' },
   wrong_password: { field: 'password', text: 'That password isn’t right.' },

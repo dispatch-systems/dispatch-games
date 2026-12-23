@@ -201,6 +201,17 @@
   }
 }
 
+/* In a dashboard a game that is over has the tabs under it again. */
+@media (max-width: 720px) {
+  .framed .app:has(> .play > .over) > .bar {
+    display: flex;
+  }
+
+  .framed .play:has(> .over) {
+    padding-bottom: 104px;
+  }
+}
+
 /* The smallest phones, which the longest name leaves no room beside it on. */
 @media (max-width: 370px) {
   .play > header h1 {

@@ -34,6 +34,16 @@
         setTimeout(() => location.reload(), 1000 * 2 ** Math.min(times, 5));
       };
       addEventListener('error', missed, true);
+      // In a dashboard it is light or dark as that last was, before anything is drawn.
+      if (self !== top) {
+        document.documentElement.className = 'framed';
+        try {
+          const theme = JSON.parse(localStorage.getItem('theme'));
+          if (theme) document.documentElement.className += ` on-${theme}`;
+        } catch {
+          // It says soon.
+        }
+      }
     </script>
   </head>
   <body>

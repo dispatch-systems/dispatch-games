@@ -56,6 +56,20 @@ invite link. Only an owner's address is kept, and no name leaves the DSP.
 The site sends email from `MAIL_FROM`, an address on a domain the Cloudflare account sends email
 for, named when it is built. Without one it sends none.
 
+## Dispatch
+
+A DSP that is on Dispatch has the site in its dashboard, in a frame. Its people come in with a
+ticket the dashboard gets for them and need no password, though they can set one
+(`src/worker/arrivals.ts`). Its name, short code, station and people are as Dispatch last said, and
+can't be changed here (`src/worker/dispatch.ts`). `src/site/frame.ts` is what the page and the
+dashboard tell each other.
+
+Both sides sign with one secret, `DISPATCH_SECRET`, set on Cloudflare. A site that is to have it is
+built with `WITH_DISPATCH=1`, and one without it answers nothing at `/api/dispatch/`. `EMBEDDED_BY`
+is the addresses that may hold the site, with spaces between, where they aren't Dispatch's own.
+
+`npm run dev` makes a secret for this machine and prints it, with a member to come in as.
+
 ## Leaderboards
 
 A player's own DSP sees them as they are. The boards other DSPs see hold verified DSPs alone, and
