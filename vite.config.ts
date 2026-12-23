@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
             codeSplitting: {
               groups: [
                 { name: 'react', test: /\/node_modules\/(react|react-dom|scheduler)\// },
+                // The rest of the first page in one, as each file more has it shown later.
+                { name: 'site', tags: ['$initial'] },
                 // A game's words or map.
                 { name: (id) => /(\w+)\.(txt|json)/.exec(id)?.[1] ?? null },
               ],
