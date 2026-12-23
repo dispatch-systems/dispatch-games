@@ -45,7 +45,11 @@ function Day({ game, board }: { game: Game; board: Board }) {
     setOpen(undefined);
   };
 
-  async function send(move: string, said: object = {}) {
+  async function send(
+    move: string,
+    said: object = {},
+    isAgain = false,
+  ): Promise<Board | undefined> {
     setUnsent(false);
     const { day, turn } = board;
     let next: Board | undefined;
@@ -64,6 +68,8 @@ function Day({ game, board }: { game: Game; board: Board }) {
       const now = await load().catch((): Today | undefined => undefined);
       const found = now?.games[id];
       if (found?.day === day && found.turn > turn) next = found;
+      // It never got there, and now it may.
+      else if (found?.day === day && !isAgain) return send(move, said, true);
       else setUnsent(true);
     }
     return next;

@@ -10,7 +10,7 @@ export class Refusal extends Error {
   }
 }
 
-const WAIT = 15_000;
+const WAIT = 10_000;
 
 /** Asks the API for what is at `path`, or sends it something. Meant for the player `by`, it is
  * refused where someone else is signed in. */
