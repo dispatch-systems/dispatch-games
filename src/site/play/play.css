@@ -17,7 +17,10 @@
 }
 
 .play > header h1 {
+  overflow: clip visible;
   font-size: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .play > header > .btn {
