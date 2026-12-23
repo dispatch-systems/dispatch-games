@@ -47,6 +47,6 @@ test('the last guess may still solve it, for a point', () => {
   expect(day.points()).toBe(1);
 });
 
-test.each(['cran', 'cranes', 'CRANE', 'cr4ne', 7, undefined])('%s is no guess', (word) => {
+test.each(['cran', 'cranes', 'CRANE', 'bcdfg', 7, undefined])('%s is no guess', (word) => {
   expect(() => new Played(wordy, { word: 'crane' }).send('guess', { word })).toThrow('not_a_word');
 });
