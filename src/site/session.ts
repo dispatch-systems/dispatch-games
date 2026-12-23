@@ -25,6 +25,8 @@ let loaded = 0;
 /** How many times the day was asked for, and the last of those that something newer is known since. */
 let reads = 0;
 let outdated = 0;
+/** The build of the site this is, by the address of its first script. */
+let build: string;
 /** Whose day the browser had when this page last kept one. */
 let left: string | undefined;
 const watching = new Set<() => void>();
@@ -48,6 +50,7 @@ function set(next: Session) {
       tell('/boards/dsp/overall/today', { rows: team, mine: null } satisfies Leaderboard);
     // Shown at once the next time the site is opened, while the API is asked.
     keep('today', next.today);
+    keep('build', build);
     keep('dsp', dspOf(next.today.me));
   } else if (next.is !== 'unknown') keep('today', undefined);
   if (next.is === 'nobody') forgetSignIn();
@@ -139,7 +142,10 @@ export async function enter() {
 }
 
 /** Finds out who is here, as the site opens. A browser nobody is signed in with asks nothing. */
-export function begin() {
+export function begin(by: string) {
+  build = by;
+  // Another build may have kept a day that this one can't show.
+  if (recall('build') !== build) keep('today', undefined);
   if (!isSignedIn()) return set({ is: 'nobody' });
   const today = recall<Today>('today');
   if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });

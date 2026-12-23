@@ -3,6 +3,8 @@ import type { Board, Player, Today } from '../../src/api.ts';
 
 const NOON = Date.parse('2030-01-10T20:00:00Z');
 const MIDNIGHT = Date.parse('2030-01-11T08:00:00Z');
+/** The board a day comes with. */
+const TEAM = '/boards/dsp/overall/today';
 
 const board = (turn: number, day = '2030-01-10'): Board => ({
   day,
@@ -60,7 +62,7 @@ let kept: Map<string, string>;
 const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.me.id;
 
 /** The site as it opens, in a browser someone may be signed in with. */
-async function open(cookie = 'signed-in=1') {
+async function open(cookie = 'signed-in=1', build = '/assets/index-a1.js') {
   page.cookie = cookie;
   vi.resetModules();
   const [session, answers, shown] = await Promise.all([
@@ -68,7 +70,7 @@ async function open(cookie = 'signed-in=1') {
     import('../../src/site/answers.ts'),
     import('../../src/site/asked.ts'),
   ]);
-  session.begin();
+  session.begin(build);
   return { ...session, ...answers, ...shown };
 }
 /** The same, with a player's day on it. */
@@ -129,6 +131,23 @@ test('only a browser someone may be signed in with asks who, whatever else it fo
   await asked('/today').answer({ error: 'signed_out' }, 401);
   expect(theirs()).toBeUndefined();
   expect(page.cookie).toContain('Max-Age=0');
+});
+
+test('a day is shown before the API has it only to the build of the site that kept it', async () => {
+  /** What only a day on the page says. */
+  const shown = (site: Awaited<ReturnType<typeof open>>) => site.lastAnswer(TEAM)?.answer;
+  await openAs(1);
+  expect(shown(await open())).toBeDefined();
+  await asked('/today').answer(day(1));
+  // One from before a release may lack what the site now shows.
+  kept.set('today', '{}');
+  const site = await open(undefined, '/assets/index-b2.js');
+  expect(shown(site)).toBeUndefined();
+  await asked('/today').fail();
+  const again = site.load();
+  await asked('/today').answer(day(1));
+  await again;
+  expect(shown(site)).toBeDefined();
 });
 
 test('an answer that comes once someone else is signed in is nobody’s', async () => {
@@ -223,7 +242,7 @@ test('at midnight the day is asked for until it comes, and its boards are forgot
 
 test('the DSP’s own board of the day is what the day last said of it', async () => {
   const site = await openAs(1);
-  const shown = () => site.lastAnswer('/boards/dsp/overall/today')?.answer;
+  const shown = () => site.lastAnswer(TEAM)?.answer;
   expect(shown()).toEqual({ rows: [], mine: null });
   const team = [{ rank: 1, name: 'player1', sub: '', points: 80, me: true }];
   site.take('wordy', { board: board(1), team });
