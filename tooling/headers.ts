@@ -5,12 +5,9 @@ import type { Plugin, Rolldown } from 'vite';
 export interface Site {
   /** The test site, not the live one. */
   test?: boolean;
-  /** The addresses whose pages may hold the site, as a rule names them. */
-  embeddedBy?: string;
+  /** The addresses whose pages may hold the site (`embedded.ts`). */
+  embeddedBy: string[];
 }
-
-/** Each DSP's dashboard, whose Games page shows the site. */
-const DASHBOARDS = 'https://*.dspdispatch.com';
 
 /** The most rules Cloudflare reads. It skips the rest. */
 const MOST = 100;
@@ -18,7 +15,7 @@ const MOST = 100;
 /** The rules every file is served with, as Cloudflare reads them from `_headers`: `named` are the
  * files with a name made from what is in them, and `page` is the page, which has a script written in
  * it. The API's answers are the Worker's own. */
-export function headers({ test, embeddedBy = DASHBOARDS }: Site, named: string[], page: string) {
+export function headers({ test, embeddedBy }: Site, named: string[], page: string) {
   const written = /<script>(.+?)<\/script>/s.exec(page)![1]!;
   const policy = [
     "default-src 'none'",
@@ -30,7 +27,7 @@ export function headers({ test, embeddedBy = DASHBOARDS }: Site, named: string[]
     "manifest-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",
-    `frame-ancestors ${embeddedBy}`,
+    `frame-ancestors ${embeddedBy.join(' ')}`,
   ].join('; ');
   if (named.length >= MOST) throw new Error(`Cloudflare reads ${MOST} rules, and there are more.`);
   return [

@@ -48,7 +48,7 @@ export default function Players() {
             <QrCode size={18} />
             Invite
           </button>
-          {me.role === 'owner' && (
+          {me.role === 'owner' && !me.dsp.linked && (
             <button type="button" className="btn second" onClick={() => setOpen('edit')}>
               Edit DSP
             </button>

@@ -77,12 +77,14 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
             change({ role: 'manager' });
           }}
         >
-          <Field
-            label="Your password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-          />
+          {me.hasPassword && (
+            <Field
+              label="Your password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+            />
+          )}
         </Form>
       </Sheet>
     );
@@ -140,10 +142,12 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
               <Shield size={20} />
               Make {role}
             </button>
-            <button type="button" onClick={() => setDoing('owner')}>
-              <Crown size={20} />
-              Make owner
-            </button>
+            {!me.dsp.linked && (
+              <button type="button" onClick={() => setDoing('owner')}>
+                <Crown size={20} />
+                Make owner
+              </button>
+            )}
           </>
         )}
         <button type="button" className="danger" onClick={() => setDoing('remove')}>

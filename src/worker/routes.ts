@@ -3,7 +3,9 @@ import type { Sent } from '../games/daily.ts';
 import { ANYTIME, DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
 import * as admin from './admin.ts';
+import * as arrivals from './arrivals.ts';
 import { boardReads, leaderboard } from './boards.ts';
+import * as dispatch from './dispatch.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
@@ -61,18 +63,20 @@ const playing = (answer: PlayerAnswer, reads?: Reads) =>
     return answer(asked);
   }, reads);
 
-/** Signs in whoever `answer` names, and gives them their day, which they would ask for next. */
+/** Signs someone in and gives them their day, which they would ask for next. The platform owner may
+ * have been at the same browser before. */
+async function letIn({ db, now }: Asked, known: Known) {
+  const reads = (who: Who) => todayReads(db, who, now);
+  const { player, read, cookies } = await signIn(db, known, now, reads);
+  // They are signed in whatever comes of it, and then ask for it themselves.
+  const day = player.removed ? {} : await today(db, player, now, read).catch(() => ({}));
+  return json(day, { cookies: [...cookies, admin.NO_COOKIE] });
+}
+/** The same for whoever `answer` names. */
 const signing =
   (answer: (asked: Asked) => Promise<Known>): Answer =>
-  async (asked) => {
-    const { db, now } = asked;
-    const known = await answer(asked);
-    const reads = (who: Who) => todayReads(db, who, now);
-    const { player, read, cookies } = await signIn(db, known, now, reads);
-    // They are signed in whatever comes of it, and then ask for it themselves.
-    const day = player.removed ? {} : await today(db, player, now, read).catch(() => ({}));
-    return json(day, { cookies });
-  };
+  async (asked) =>
+    letIn(asked, await answer(asked));
 
 /** Answers the platform owner alone. */
 const owning =
@@ -157,6 +161,22 @@ const ROUTES = {
     accounts.resetByLink(db, params.token!, sent, now),
   ),
 
+  // Coming from a dashboard, whose tickets are signed.
+  'POST /api/dispatch/enter': async (asked) => {
+    const { env, db, sent, now } = asked;
+    const entered = await arrivals.enter(db, env.DISPATCH_SECRET!, sent, now);
+    if ('known' in entered) return letIn(asked, entered.known);
+    // Whoever was there before is signed out, whichever of them it was.
+    if ('arrival' in entered) return json(entered, { cookies: [...NO_COOKIES, admin.NO_COOKIE] });
+    return json({ admin: true }, { cookies: [...NO_COOKIES, entered.cookie] });
+  },
+  'POST /api/dispatch/join': signing(({ env, db, sent, now }) =>
+    arrivals.join(db, env.DISPATCH_SECRET!, sent, now),
+  ),
+  'POST /api/dispatch/connect': signing(({ env, db, sent, now }) =>
+    arrivals.connect(db, env.DISPATCH_SECRET!, sent, now),
+  ),
+
   // A player's own account.
   'POST /api/sign-out': async ({ db, request }) => {
     await signOut(db, request);
@@ -212,6 +232,9 @@ const ROUTES = {
     admin.recode(db, params.id, sent, now),
   ),
   'GET /api/admin/dsps/:id/players': owning(({ db, params }) => admin.playersAt(db, params.id)),
+  'POST /api/admin/dispatch/:id': owning(({ db, params, sent, now }) =>
+    admin.link(db, params.id!, sent, now),
+  ),
   'POST /api/admin/players/:id/username': owning(({ db, params, sent, now }) =>
     admin.rename(db, params.id, sent, now),
   ),
@@ -224,6 +247,13 @@ const ROUTES = {
   'POST /api/admin/reports/:id': owning(({ db, params, sent, now }) =>
     admin.settle(db, params.id, sent, now),
   ),
+} satisfies Record<string, Answer>;
+
+/** What Dispatch's own server asks, each request signed. */
+const BY_DISPATCH = {
+  'POST /api/dispatch/sync': ({ db, sent, now }) => dispatch.sync(db, sent, now),
+  'POST /api/dispatch/codes': ({ db, sent }) => dispatch.reserve(db, sent),
+  'POST /api/dispatch/progress': ({ db, sent, now }) => dispatch.progress(db, sent, now),
 } satisfies Record<string, Answer>;
 
 /** What answering costs, in the cheapest requests there are, which the rest are. One address may ask
@@ -247,12 +277,15 @@ const COSTS: Record<string, number> = {
   'POST /api/email/check': 20,
   'GET /api/resets/:token': 20,
   'POST /api/admin/open': 20,
+  'POST /api/dispatch/connect': 20,
   // These read everyone at a DSP.
   'GET /api/today': 10,
   'GET /api/boards/:who/:game/:period': 5,
   'GET /api/players': 5,
   // And these write.
   'POST /api/games/:game/:move': 5,
+  'POST /api/dispatch/enter': 10,
+  'POST /api/dispatch/join': 10,
   'POST /api/rounds/:game/start': 2,
   'POST /api/rounds/:game/finish': 5,
   'POST /api/move': 10,
@@ -268,7 +301,7 @@ const COSTS: Record<string, number> = {
 /** The route a method and an address name, with the parts it leaves open. */
 export function find(asked: string) {
   const given = asked.split('/');
-  for (const [route, answer] of Object.entries(ROUTES)) {
+  for (const [route, answer] of Object.entries({ ...ROUTES, ...BY_DISPATCH })) {
     const parts = route.split('/');
     const open = (part: string) => part.startsWith(':');
     if (parts.length !== given.length) continue;
@@ -278,6 +311,7 @@ export function find(asked: string) {
       answer,
       params: Object.fromEntries(params) as Record<string, string>,
       cost: COSTS[route] ?? 1,
+      byDispatch: route in BY_DISPATCH,
     };
   }
   return undefined;

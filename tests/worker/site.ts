@@ -32,8 +32,9 @@ export async function makeDsp({ verified = false, station = 'DNX4' } = {}) {
 
 /** What was emailed, the last of it first. */
 export const mail: { to: string; subject: string }[] = [];
-const testEnv = {
+export const testEnv = {
   ...env,
+  DISPATCH_SECRET: 'what the two share',
   MAIL_FROM: 'games@mail.test',
   EMAIL: {
     send: (message: { to: string; subject: string }) => {

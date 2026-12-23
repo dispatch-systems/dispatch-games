@@ -4,7 +4,7 @@ import type { Board, Moved, Today } from '../../api.ts';
 import { GAMES, type Game } from '../../games/index.ts';
 import { Refusal } from '../ask.ts';
 import { keep, recall } from '../kept.ts';
-import { lookAt } from '../pages/Boards.tsx';
+import { lookAt } from '../looking.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
 import { askAs, load, take, useToday, whose } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
@@ -18,7 +18,7 @@ import './play.css';
 /** The refusals that aren't the game's own: the board is behind, or the day is over. */
 const BEHIND = ['moved', 'no_game_today'];
 
-/** A game's page. */
+/** A daily game's page. */
 export function Play({ id }: { id: string }) {
   const board = useToday().games[id];
   const game = GAMES.find((each) => each.id === id)!;

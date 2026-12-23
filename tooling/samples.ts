@@ -1,6 +1,6 @@
 /** Fills the database of a site on this machine with DSPs that don't exist, once, and prints how
  * to get in. `npm run dev` runs it. */
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { LISTS } from '../tests/lists.ts';
 import { dayAt, periodsOf } from '../src/worker/clock.ts';
@@ -115,16 +115,60 @@ async function fill(now: number) {
   }
 }
 
+/** One of them as if it is on Dispatch, whose owner has come from its dashboard before and who
+ * else has not. */
+const LINKED = { id: 'northline', home: 'http://localhost:4100' };
+const MEMBERS: [id: string, first: string, last: string, username: string | null][] = [
+  ['maria', 'Maria', 'G', 'speedy42'],
+  ['devon', 'Devon', 'R', 'boxedin'],
+  ['joanna', 'Joanna', 'P', null],
+];
+function link(now: number) {
+  db!
+    .prepare(
+      `INSERT INTO dispatch_dsps (id, dsp, is_on, is_told, code, name, station, home, said_at)
+       SELECT ?, id, 1, 1, code, name, station, ?, ? FROM dsps WHERE code='NLLG'`,
+    )
+    .run(LINKED.id, LINKED.home, now);
+  const add = db!.prepare(
+    `INSERT INTO dispatch_members (dsp, member, player, here, first, last, owner, email)
+     VALUES (?, ?, (SELECT id FROM players WHERE username=?), 1, ?, ?, ?, ?)`,
+  );
+  // They are called what Dispatch calls them.
+  const call = db!.prepare('UPDATE players SET first_name=?, last_name=? WHERE username=?');
+  for (const [i, [id, first, last, username]] of MEMBERS.entries()) {
+    add.run(LINKED.id, id, username, first, last, i ? 0 : 1, i ? null : 'nllg@dsp.example');
+    call.run(first, last, username);
+  }
+}
+
+/** What this machine's site and whatever stands in for Dispatch both sign with. */
+const VARS = '.dev.vars';
+function secret() {
+  const vars = existsSync(VARS) ? readFileSync(VARS, 'utf8') : '';
+  const known = /^DISPATCH_SECRET=(.+)$/m.exec(vars)?.[1];
+  if (known) return known;
+  const made = token();
+  writeFileSync(VARS, `${vars && vars.trimEnd() + '\n'}DISPATCH_SECRET=${made}\n`);
+  return made;
+}
+
 const now = Date.now();
 if (!db.prepare('SELECT 1 FROM dsps').get()) {
   db.exec('BEGIN');
   await fill(now);
   db.exec('COMMIT');
 }
+if (!db.prepare('SELECT 1 FROM dispatch_dsps').get()) link(now);
 const opening = token();
 db.prepare("INSERT INTO admins VALUES (?, 'opening', ?)").run(await digest(opening), now + DAY);
 db.close();
 console.log(`
   Sign in as speedy42 at NLLG, with the password ${PASSWORD}.
   The platform owner's page, once: /admin#${opening}
+
+  NLLG is on Dispatch as the DSP ${LINKED.id}, its dashboard at ${LINKED.home}. A page of
+  localhost may hold the site and give it tickets, signed with this machine's secret
+  (src/worker/signed.ts): ${secret()}
+  Its members: ${MEMBERS.map(([id, , , username]) => `${id} (${username ?? 'new'})`).join(', ')}.
 `);

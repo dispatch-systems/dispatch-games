@@ -1,6 +1,6 @@
 import { Pencil, Users, X, Check } from 'lucide-react';
 import { useState } from 'react';
-import type { AdminDsp, Mate, Overview } from '../../api.ts';
+import type { AdminDsp, Mate, Overview, Unlinked } from '../../api.ts';
 import { amend } from '../answers.ts';
 import { ask } from '../ask.ts';
 import { showAs, useAsked } from '../asked.ts';
@@ -34,9 +34,59 @@ export function Dsps({ all, again }: Looked) {
       ask(`/admin/dsps/${dsp.id}/${what}`, sent),
     );
   };
+  /** Links one on Dispatch to the one that has its short code, or gives it that. */
+  const link = ({ id, code }: Unlinked, linked: boolean) => {
+    void showAs(
+      '/admin',
+      ({ unlinked, dsps, ...rest }: Overview): Overview => ({
+        ...rest,
+        unlinked: unlinked.filter((each) => each.id !== id),
+        dsps: linked
+          ? dsps.map((each) =>
+              each.code === code ? { ...each, linked, verified: true, waiting: false } : each,
+            )
+          : dsps,
+      }),
+      () => ask(`/admin/dispatch/${id}`, { link: linked, seen: code }),
+    );
+  };
   const waiting = waitingOf(all);
   return (
     <>
+      {all.unlinked.length > 0 && (
+        <>
+          <h2>To link</h2>
+          <ul className="list">
+            {all.unlinked.map((dsp) => (
+              <li key={dsp.id}>
+                <b className="code-box">{dsp.code}</b>
+                <span className="who">
+                  <strong>{dsp.name}</strong>
+                </span>
+                <span className="fact strong">{dsp.station}</span>
+                <span className="acts">
+                  {!dsp.linked && (
+                    <button
+                      type="button"
+                      className="btn slim"
+                      onClick={({ detail }) => detail < 2 && link(dsp, true)}
+                    >
+                      Link
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn second slim"
+                    onClick={({ detail }) => detail < 2 && link(dsp, false)}
+                  >
+                    {dsp.linked ? 'Use code' : 'Make new'}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {waiting.length > 0 && (
         <>
           <h2>To verify</h2>
@@ -96,9 +146,13 @@ export function Dsps({ all, again }: Looked) {
             </span>
             <span className="fact strong">{dsp.station}</span>
             <span className="fact">{many(dsp.players, 'player')}</span>
-            <span className={dsp.verified ? 'tag ok' : 'tag'}>
-              {dsp.verified ? 'Verified' : 'Not verified'}
-            </span>
+            {dsp.linked ? (
+              <span className="tag ours">Dispatch</span>
+            ) : (
+              <span className={dsp.verified ? 'tag ok' : 'tag'}>
+                {dsp.verified ? 'Verified' : 'Not verified'}
+              </span>
+            )}
             <button type="button" className="btn second slim" onClick={() => setOpen(dsp)}>
               Manage
             </button>
@@ -166,10 +220,12 @@ function ManageDsp({
           <Users size={20} />
           Players
         </button>
-        <button type="button" onClick={() => setDoing('code')}>
-          <Pencil size={20} />
-          Change short code
-        </button>
+        {!dsp.linked && (
+          <button type="button" onClick={() => setDoing('code')}>
+            <Pencil size={20} />
+            Change short code
+          </button>
+        )}
         {dsp.verified ? (
           <button type="button" className="danger" onClick={() => verify(false)}>
             <X size={20} />

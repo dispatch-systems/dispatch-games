@@ -9,12 +9,18 @@ export interface Player {
   role: 'owner' | 'manager' | 'player';
   /** Removed from the DSP, and signed in only to move to another or to go. */
   removed: boolean;
+  /** Without one they come by their dashboard alone. */
+  hasPassword: boolean;
+  /** The address of their dashboard, for a member of a linked DSP. */
+  home: string | null;
   dsp: {
     id: number;
     code: string;
     name: string;
     station: string;
     verified: boolean;
+    /** On Dispatch, which says what it is called and whose it is. */
+    linked: boolean;
     /** The end of its invite link, for its owner and managers. */
     invite: string | null;
   };
@@ -109,6 +115,19 @@ export interface Moved {
 /** A DSP, as anyone who has its short code sees it. */
 export type Dsp = Pick<Player['dsp'], 'code' | 'name' | 'station'>;
 
+/** Someone who comes from a dashboard for the first time. */
+export interface Arrival {
+  /** What lets them pick a username, once. */
+  pass: string;
+  dsp: Dsp;
+  /** One that is free. */
+  username: string;
+  /** Whether an account at the DSP may be theirs. */
+  connects: boolean;
+}
+/** What a ticket gives whoever is at a dashboard: their day, or what they are asked first. */
+export type Entered = Partial<Today> & { arrival?: Arrival; admin?: true };
+
 /** Someone at a DSP, as its owner and managers see them. */
 export interface Mate {
   id: number;
@@ -131,12 +150,20 @@ export interface Players {
 export interface AdminDsp extends Dsp {
   id: number;
   verified: boolean;
+  linked: boolean;
   /** Up to be verified: it has the players, and nobody has declined it. */
   waiting: boolean;
   wanted: Dsp | null;
   /** Its owner's address, where they gave one. */
   email: string | null;
   players: number;
+}
+/** A DSP on Dispatch whose short code another one here has. */
+export interface Unlinked extends Dsp {
+  /** Dispatch's own. */
+  id: string;
+  /** Whether it is linked, and only the short code is still to be its own. */
+  linked: boolean;
 }
 /** Something for the platform owner to look at. Without a `username` it is about the DSP. */
 export interface Report {
@@ -156,6 +183,7 @@ export interface Report {
 /** Everything the platform owner looks after. */
 export interface Overview {
   dsps: AdminDsp[];
+  unlinked: Unlinked[];
   games: { game: string; shown: boolean; played: number; left: number | null }[];
   reports: Report[];
 }

@@ -23,6 +23,11 @@
   width: 112px;
 }
 
+.admin .tag.ours {
+  background: light-dark(#e6edff, #2c2a63);
+  color: light-dark(#1a45c2, #c3c8ff);
+}
+
 .admin .low {
   color: var(--bad);
 }

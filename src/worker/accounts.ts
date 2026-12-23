@@ -4,7 +4,7 @@ import { ANYTIME } from '../games/servers.ts';
 import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
-import { lock, unlocks } from './passwords.ts';
+import { isNone, lock, unlocks } from './passwords.ts';
 import type { Known } from './session.ts';
 import { digest, short } from './tokens.ts';
 
@@ -31,9 +31,9 @@ export const coded = <T>(write: Promise<T>) =>
     throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
   });
 
-/** A username like `name` that nobody at the DSP has: counted on from the number it ends in, and no
- * longer than one may be. */
-async function free(db: D1Database, dsp: number, name: string) {
+/** `name`, or a username like it that nobody at the DSP has: counted on from the number it ends in,
+ * and no longer than one may be. */
+export async function free(db: D1Database, dsp: number, name: string) {
   const [, base = '', number = ''] = /^(.*?)(\d{0,4})$/.exec(name) ?? [];
   const counted = (count: number) => {
     const end = String(count).padStart(number.length, '0');
@@ -44,6 +44,7 @@ async function free(db: D1Database, dsp: number, name: string) {
     .bind(dsp, `${base.slice(0, 11).replaceAll('_', '\\_')}%`)
     .all<{ username: string }>();
   const had = new Set(results.map(({ username }) => username.toLowerCase()));
+  if (!had.has(name.toLowerCase())) return name;
   let next = Number(number || 1) + 1;
   while (had.has(counted(next).toLowerCase())) next++;
   return counted(next);
@@ -136,8 +137,16 @@ export async function whose(db: D1Database, sent: Sent, now: number): Promise<Kn
   throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
 }
 
-/** Checks a signed-in player's own password, for what can't be undone. */
-export async function sure(db: D1Database, { id }: Player, sent: Sent, now: number) {
+/** Checks a signed-in player's own password, for what can't be undone. One who has none is asked
+ * nothing. */
+export async function sure(db: D1Database, { id, hasPassword }: Player, sent: Sent, now: number) {
+  if (!hasPassword) {
+    const known = await db
+      .prepare('SELECT id, password FROM players WHERE id=?')
+      .bind(id)
+      .first<Known>();
+    if (known && isNone(known.password)) return known;
+  }
   const player = await tried(db, 'id=?3', [id], sent, now);
   if (!player) throw new Fault('too_many_tries', 429);
   await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(id).run();
@@ -152,7 +161,7 @@ const person = (sent: Sent) => ({
 });
 
 /** Refuses whoever a DSP has no room for, and a username another there has. */
-async function admit(db: D1Database, dsp: number, username: string, player = 0) {
+export async function admit(db: D1Database, dsp: number, username: string, player = 0) {
   const row = await db
     .prepare(
       `SELECT count(*) AS ever, count(*) - count(removed_at) AS here,
@@ -165,12 +174,15 @@ async function admit(db: D1Database, dsp: number, username: string, player = 0) 
   if (row!.taken) throw await taken(db, dsp, username);
 }
 
-/** Whether the DSP ?1 still has the invite ?2, and room, as the player ?3 is written into it. Many
- * may have been let in at once, the invite replaced, or the DSP deleted. */
-const LETS_IN = `EXISTS (SELECT 1 FROM dsps WHERE id=?1 AND invite=?2) AND (
+/** Whether a DSP has room beside a player, as someone is written into it: many may have been let in at
+ * once. */
+export const roomAt = (dsp: string, player = '0') => `(
   SELECT count(*) - count(removed_at)<${PLAYERS} AND count(*)<${EVER}
-  FROM players WHERE dsp=?1 AND id<>?3
+  FROM players WHERE dsp=${dsp} AND id<>${player}
 )`;
+/** Whether the DSP ?1 has room for the player ?3, and still the invite ?2: it may have been replaced,
+ * or the DSP deleted. */
+const LETS_IN = `EXISTS (SELECT 1 FROM dsps WHERE id=?1 AND invite=?2) AND ${roomAt('?1', '?3')}`;
 
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
@@ -201,18 +213,28 @@ const dspSaid = (sent: Sent) => ({
   station: names.station(sent),
 });
 
-/** Refuses what a DSP can't be called, before its owner has gone on to the rest. */
-export async function checkDsp(db: D1Database, sent: Sent) {
-  const { code } = dspSaid(sent);
-  if (await db.prepare('SELECT 1 FROM dsps WHERE code=?').bind(code).first())
-    throw new Fault('code_taken', 409);
+/** Refuses a short code that is a DSP's on Dispatch, or another's than `dsp` here. */
+export async function checkShortCode(db: D1Database, code: string, dsp = 0) {
+  const row = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM dispatch_codes WHERE code=?1) AS kept,
+         EXISTS (SELECT 1 FROM dsps WHERE code=?1 AND id<>?2) AS taken`,
+    )
+    .bind(code, dsp)
+    .first<{ kept: 0 | 1; taken: 0 | 1 }>();
+  if (row!.kept) throw new Fault('bad_code', 422);
+  if (row!.taken) throw new Fault('code_taken', 409);
 }
+
+/** Refuses what a DSP can't be called, before its owner has gone on to the rest. */
+export const checkDsp = (db: D1Database, sent: Sent) => checkShortCode(db, dspSaid(sent).code);
 
 /** Makes a DSP, and its owner of whoever proved an address. */
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
   const dsp = dspSaid(sent);
   const { username, first, last, password: said } = person(sent);
+  await checkShortCode(db, dsp.code);
   const password = await lock(said);
   const pass = await digest(String(sent.pass));
   const invite = short(INVITE);

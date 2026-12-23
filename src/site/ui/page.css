@@ -40,6 +40,21 @@ html {
   gap: 6px;
 }
 
+/* In a dashboard the first tab's own words begin where the page does. */
+.framed .bar nav {
+  margin-left: -16px;
+}
+
+.away {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin-left: auto;
+  color: var(--dim);
+  font-weight: 600;
+}
+
 .bar nav > * {
   position: relative;
   display: flex;
@@ -120,6 +135,10 @@ html {
   .bar nav > * {
     padding: 0 8px;
   }
+
+  .framed .bar nav {
+    margin-left: -8px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -161,6 +180,29 @@ html {
     padding: 0 2px;
     border-radius: 18px;
     font-size: 12.5px;
+  }
+
+  /* It is on their profile. */
+  .away {
+    display: none;
+  }
+
+  /* The dashboard's own bar is above. */
+  html.framed {
+    scroll-padding-top: 0;
+  }
+
+  .framed .bar {
+    height: 0;
+    padding: 0;
+  }
+
+  .framed .bar nav {
+    margin: 0;
+  }
+
+  .framed .app > .home {
+    padding-top: 6px;
   }
 
   .bar nav em {

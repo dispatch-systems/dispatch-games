@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Board, Player, Today } from '../../src/api.ts';
 
 const NOON = Date.parse('2030-01-10T20:00:00Z');
@@ -24,12 +24,15 @@ const player = (id: number): Player => ({
   last: '',
   role: 'manager',
   removed: false,
+  hasPassword: true,
+  home: null,
   dsp: {
     id,
     code: `D${id}`,
     name: `D${id}`,
     station: 'DNX4',
     verified: true,
+    linked: false,
     invite: `invite${id}`,
   },
 });
@@ -60,6 +63,7 @@ let looked: () => void;
 const page = {
   cookie: '',
   hidden: false,
+  documentElement: { className: '' },
   addEventListener: (_: string, change: () => void) => (looked = change),
 };
 /** Has someone look at the page, or leave it. */
@@ -75,15 +79,16 @@ const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.
 async function open(cookie = 'signed-in=1', build = '/assets/index-a1.js') {
   page.cookie = cookie;
   vi.resetModules();
-  const [session, rounds, answers, shown, entering] = await Promise.all([
+  const [session, rounds, answers, shown, entering, trading] = await Promise.all([
     import('../../src/site/session.ts'),
     import('../../src/site/play/rounds.ts'),
     import('../../src/site/answers.ts'),
     import('../../src/site/asked.ts'),
     import('../../src/site/entering.ts'),
+    import('../../src/site/trade.ts'),
   ]);
   session.begin(build);
-  return { ...session, ...rounds, ...answers, ...shown, ...entering };
+  return { ...session, ...rounds, ...answers, ...shown, ...entering, ...trading };
 }
 /** The same, with a player's day on it. */
 async function openAs(id: number) {
@@ -621,6 +626,248 @@ test('the API’s own failure is as good as no answer, as what was sent may have
   const isRefusal = again.catch((failure: unknown) => failure instanceof Refusal);
   await asked('/games/wordy/guess').answer({ error: 'internal' }, 500);
   expect(await isRefusal).toBe(false);
+});
+
+describe('in a dashboard', () => {
+  const MARIA = { dsp: 'dsp-1', member: 'maria' };
+  const DEVON = { dsp: 'dsp-1', member: 'devon' };
+  const ADDRESS = 'https://nllg.dashboard.test';
+  /** The day of someone who is still at the dashboard's own DSP. */
+  const dayThere = (id: number, wordy?: Board) => {
+    const { me, ...rest } = day(id, wordy);
+    return { ...rest, me: { ...me, home: ADDRESS } };
+  };
+  const holder = {
+    postMessage: ({ dispatchGames, ...what }: { dispatchGames: 1 }, to: string) =>
+      void heardBy.push([dispatchGames && what, to]),
+  };
+  /** What the dashboard has been told, and where that was sent. */
+  let heardBy: [object, string][];
+  let listen: ((event: object) => void)[];
+  /** Has a page tell the site something. */
+  const say = (what: object | null, { origin = ADDRESS, source = holder as object } = {}) => {
+    for (const listener of listen) listener({ source, origin, data: what });
+    return heard();
+  };
+  const tells = (what: object) => say({ dispatchGames: 1, ...what });
+  /** Answers with a ticket, and says what the site then sent of it. */
+  const gives = async (ticket: string) => {
+    expect(heardBy.pop()).toEqual([{ ticket: true }, ADDRESS]);
+    await tells({ ticket });
+    return asked('/dispatch/enter');
+  };
+  /** Someone signed in by a ticket. */
+  async function lets(id: number) {
+    const sent = await gives('t');
+    page.cookie = `signed-in=${id}`;
+    await sent.answer(dayThere(id));
+  }
+  const failed = () => new Promise((done) => (vi.advanceTimersByTime(5000), setImmediate(done)));
+
+  /** What is on the page, by what it says of who is there. */
+  async function openIn(cookie = '') {
+    const site = await open(cookie);
+    const isShown = () => site.useSession() as { is: string; failed?: boolean; today?: Today };
+    return { ...site, isShown };
+  }
+
+  beforeEach(() => {
+    heardBy = [];
+    listen = [];
+    page.documentElement.className = '';
+    // What a page would draw is read here with none to draw it.
+    vi.doMock('react', async (real) => ({
+      ...(await real<object>()),
+      useSyncExternalStore: (_: unknown, now: () => unknown) => now(),
+    }));
+    vi.stubGlobal('self', {});
+    vi.stubGlobal('top', holder);
+    vi.stubGlobal('parent', holder);
+    vi.stubGlobal('addEventListener', (name: string, listener: (event: object) => void) => {
+      if (name === 'message') listen.push(listener);
+    });
+  });
+
+  afterEach(() => vi.doUnmock('react'));
+
+  test('nobody’s day is shown until it says who is there', async () => {
+    let site = await openIn();
+    expect(heardBy).toEqual([[{ ready: true }, '*']]);
+    await tells({ who: MARIA, theme: 'dark' });
+    await lets(1);
+    expect(site.isShown().today?.me.id).toBe(1);
+
+    // Back in the same browser, the last one here is still kept.
+    site = await openIn('signed-in=1');
+    const early = asked('/today');
+    await early.answer(dayThere(1, board(1)));
+    expect(site.isShown()).toEqual({ is: 'unknown' });
+    heardBy = [];
+    // The day that was asked for early is used, and no ticket is.
+    await tells({ who: MARIA });
+    expect(site.isShown().today?.games.wordy?.turn).toBe(1);
+    expect(waiting).toEqual([]);
+    expect(heardBy).toEqual([]);
+  });
+
+  test('another member on the same computer never sees the last one', async () => {
+    await openIn();
+    await tells({ who: MARIA });
+    await lets(1);
+    let site = await openIn('signed-in=1');
+    await tells({ who: DEVON });
+    await asked('/today').answer(dayThere(1));
+    expect(site.isShown()).toEqual({ is: 'unknown' });
+    await lets(2);
+    expect(site.isShown().today?.me.id).toBe(2);
+    // The same person at another DSP is someone else, too.
+    site = await openIn('signed-in=2');
+    await tells({ who: { ...DEVON, dsp: 'dsp-2' } });
+    expect(site.isShown()).toEqual({ is: 'unknown' });
+    expect(heardBy.pop()).toEqual([{ ticket: true }, ADDRESS]);
+  });
+
+  test('one who has moved to another DSP since is let in anew, and never sees that one’s day', async () => {
+    await openIn();
+    await tells({ who: MARIA });
+    await lets(1);
+    // They opened the other's invite by themselves, in the same browser or not.
+    for (const last of [day(1), dayThere(1)]) {
+      kept.set('today', JSON.stringify(last));
+      const site = await openIn('signed-in=1');
+      await tells({ who: MARIA });
+      expect(site.isShown().today?.me.home).toBe(last.me.home ?? undefined);
+      await asked('/today').answer(day(1));
+      const arrival = { pass: 'p', dsp: day(1).me.dsp, username: 'maria_g', connects: false };
+      await (await gives('t')).answer({ arrival });
+      expect(site.isShown()).toEqual({ is: 'new', arrival });
+      kept.set('member', JSON.stringify({ who: MARIA, player: 1 }));
+    }
+  });
+
+  test('a player who signed in by themselves isn’t taken for whoever is at the dashboard', async () => {
+    const site = await openIn('signed-in=7');
+    await tells({ who: MARIA });
+    await asked('/today').answer(dayThere(7));
+    expect(site.isShown()).toEqual({ is: 'unknown' });
+  });
+
+  test('only the page that holds the site is heard, and only from an address on the list', async () => {
+    const site = await openIn('signed-in=1');
+    const said = { dispatchGames: 1, who: MARIA, theme: 'dark' };
+    for (const origin of [
+      'https://evil.test',
+      'https://dashboard.test',
+      'https://nllg.dashboard.test.evil.test',
+      'https://evil.test/.dashboard.test',
+      'https://nllgxdashboard.test',
+      'http://nllg.dashboard.test',
+      'http://localhost:5173',
+      'null',
+    ])
+      await say(said, { origin });
+    await say(said, { source: {} });
+    for (const what of [null, {}, { ...said, dispatchGames: 2 }]) await say(what);
+    expect(page.documentElement.className).toBe('');
+    // None of them was who it waited for, and none was sent anything.
+    expect(heardBy).toEqual([[{ ready: true }, '*']]);
+    await failed();
+    expect(site.isShown()).toEqual({ is: 'unknown', failed: true });
+  });
+
+  test('one that never answers is asked again, and then heard', async () => {
+    const site = await openIn();
+    await failed();
+    expect(site.isShown().failed).toBe(true);
+    heardBy = [];
+    site.reload();
+    expect(heardBy).toEqual([[{ ready: true }, '*']]);
+    await tells({ who: MARIA });
+    await lets(1);
+    expect(site.isShown().is).toBe('player');
+  });
+
+  test('a ticket that ended is asked for again once, and one it has none of is not', async () => {
+    const site = await openIn();
+    await tells({ who: MARIA });
+    await (await gives('old')).answer({ error: 'ticket_ended' }, 422);
+    await (await gives('old too')).answer({ error: 'ticket_ended' }, 422);
+    expect(heardBy.slice(1)).toEqual([]);
+    expect(site.isShown()).toEqual({ is: 'unknown', failed: true });
+    site.reload();
+    await tells({ ticket: null });
+    expect(waiting).toEqual([]);
+    expect(site.isShown()).toEqual({ is: 'unknown', failed: true });
+  });
+
+  test('someone whose sign-in ended is let in again where they are', async () => {
+    const site = await openIn();
+    await tells({ who: MARIA });
+    await lets(1);
+    const reading = [failure(site.askAs('/players')), failure(site.askAs('/boards'))];
+    for (const path of ['/players', '/boards'])
+      await asked(path).answer({ error: 'signed_out' }, 401);
+    expect(await Promise.all(reading)).toEqual(['signed_out', 'signed_out']);
+    expect(site.isShown().is).toBe('player');
+    await lets(1);
+    expect(heardBy.filter(([what]) => 'ticket' in what)).toEqual([]);
+    expect(site.isShown().today?.me.id).toBe(1);
+  });
+
+  test('someone new picks a username, and is not asked who they are again', async () => {
+    const site = await openIn();
+    const arrival = { pass: 'p', dsp: dayThere(1).me.dsp, username: 'maria_g', connects: true };
+    await tells({ who: MARIA });
+    await (await gives('t')).answer({ arrival });
+    expect(site.isShown()).toEqual({ is: 'new', arrival });
+    // Coming back to it leaves what they typed.
+    site.keepUp();
+    look(false);
+    look(true);
+    await heard();
+    expect(heardBy.slice(1)).toEqual([]);
+    const taken = failure(site.arrive('join', { pass: 'p', username: 'maria_g' }));
+    await asked('/dispatch/join').answer({ error: 'username_taken' }, 409);
+    expect(await taken).toBe('username_taken');
+    const joining = site.arrive('join', { pass: 'p', username: 'maria_g2' });
+    page.cookie = 'signed-in=3';
+    await asked('/dispatch/join').answer(dayThere(3));
+    await joining;
+    expect(site.isShown().today?.me.id).toBe(3);
+  });
+
+  test('one who isn’t signed in though let in is told so, and one a manager took off is that', async () => {
+    let site = await openIn();
+    await tells({ who: MARIA });
+    // The browser kept no cookie.
+    await (await gives('t')).answer(dayThere(1));
+    expect(site.isShown()).toEqual({ is: 'unknown', failed: true });
+    site = await openIn();
+    await tells({ who: MARIA });
+    const sent = await gives('t');
+    page.cookie = 'signed-in=1';
+    await sent.answer({});
+    await asked('/today').answer({ error: 'removed', me: player(1) }, 403);
+    expect(site.isShown()).toEqual({ is: 'removed', me: player(1) });
+  });
+
+  test('the platform owner is told apart from any player', async () => {
+    const site = await openIn('signed-in=1');
+    await tells({ who: null });
+    await (await gives('t')).answer({ admin: true });
+    expect(site.isShown()).toEqual({ is: 'admin' });
+  });
+
+  test('it is light or dark as the dashboard is, from the start the next time', async () => {
+    await openIn();
+    await tells({ who: MARIA, theme: 'dark' });
+    expect(page.documentElement.className).toBe('framed on-dark');
+    await tells({ theme: 'light' });
+    expect(page.documentElement.className).toBe('framed on-light');
+    await tells({ theme: '"><script>' });
+    expect(page.documentElement.className).toBe('framed on-light');
+    expect(kept.get('theme')).toBe('"light"');
+  });
 });
 
 /** A round of Stack Up that is over, and what the API says of it. */

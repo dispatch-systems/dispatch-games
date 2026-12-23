@@ -95,9 +95,10 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
     const { results } = await db.prepare(TEAMS).bind(period, game).all<One>();
     return { rows: results, steps: [], count: results.length };
   }
+  // A DSP may have none yet.
   const [, station] = of.split(':');
-  const from = station ? STATION : EVERYONE;
-  const given = station ? [period, game, station] : [period, game];
+  const from = station === undefined ? EVERYONE : STATION;
+  const given = station === undefined ? [period, game] : [period, game, station];
   const [best, scores] = await db.batch([
     db
       .prepare(
@@ -129,12 +130,12 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
 
 const keyOf = ({ of, period, game }: Which) => `${of} ${period} ${game}`;
 
+const KEPT = 'SELECT key, made_at, stamp, data FROM boards WHERE data IS NOT NULL AND key';
 /** Reads boards as they are kept. One of `station:` is of the player's. */
 const boardsKept = (db: D1Database, who: Who, wanted: Which[]) =>
   db
     .prepare(
-      `SELECT key, made_at, stamp, data FROM boards
-       WHERE data IS NOT NULL AND key IN (
+      `${KEPT} IN (
          SELECT replace(value, ':', ':' || (SELECT station FROM dsps WHERE id=${who.dsp}))
          FROM json_each(?2)
        )`,
@@ -262,6 +263,24 @@ async function teams(db: D1Database, { dsp }: Player, period: string, game: stri
     .bind(period, game, dsp.id)
     .first<{ scored: number }>();
   return { rows: listed, mine: { ...row, scored: score!.scored } };
+}
+
+const standings = (day: string): Which => ({ of: 'teams', period: day, game: OVERALL });
+/** Reads what `standingOf` goes by. */
+export const standingReads = (db: D1Database, day: string) =>
+  db.prepare(`${KEPT}=?`).bind(keyOf(standings(day)));
+/** A DSP's place among the DSPs on `day`, if it has one, and how many do. `read` is what
+ * `standingReads` found. */
+export async function standingOf(
+  db: D1Database,
+  dsp: number,
+  day: string,
+  now: number,
+  read: D1Result,
+) {
+  const [made] = await boards(db, [standings(day)], read, now);
+  const mine = ranked(made!.rows, dsp).find(({ me }) => me);
+  return { rank: mine?.rank ?? null, of: made!.count };
 }
 
 const periodOf = (name: string, now: number) => {

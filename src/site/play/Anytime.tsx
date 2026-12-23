@@ -84,7 +84,7 @@ function useRounds(game: string) {
 }
 
 /** The page of a game that is played at any time. */
-export default function Anytime({ id }: { id: string }) {
+export function Anytime({ id }: { id: string }) {
   const game = GAMES.find((each) => each.id === id)!;
   const { Play, Review, HowToPlay, share } = use(screensOf<AnytimeScreens<object>>(id));
   const { best, seed, over, failed, ask, end, again } = useRounds(id);

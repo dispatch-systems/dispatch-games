@@ -108,6 +108,13 @@ test('of a body that is too long the rest is never read', async () => {
   expect(given).toBeLessThan(5);
 });
 
+test('a body is as long as its bytes, not its letters', async () => {
+  const send = (letters: number) =>
+    new Browser().post('/api/sign-in', { username: '’'.repeat(letters) });
+  expect(await send(1500)).toMatchObject({ status: 413 });
+  expect(await send(1000)).not.toMatchObject({ status: 413 });
+});
+
 test('a player stays signed in with their last hundred browsers', async () => {
   const player = await makePlayer((await makeDsp()).id);
   const known = { id: player.id, password: '' };

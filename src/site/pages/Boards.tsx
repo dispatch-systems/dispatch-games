@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { Leaderboard } from '../../api.ts';
 import { useAsked } from '../asked.ts';
+import { lastLooked, look, type Looking } from '../looking.ts';
 import { useToday } from '../session.ts';
 import { Choice } from '../ui/Choice.tsx';
 import { Page } from '../ui/Page.tsx';
@@ -22,15 +23,9 @@ const PERIODS = [
   ['all', 'All time'],
 ] as const;
 
-type Asked = { who: (typeof WHO)[number][0]; game: string; period: (typeof PERIODS)[number][0] };
-/** The board last looked at, for whoever comes back to it. */
-let last: Asked = { who: 'dsp', game: 'overall', period: 'today' };
-/** Has a game's own board shown next. */
-export const lookAt = (game: string) => (last = { ...last, game, period: 'today' });
-
-export function Boards() {
+export default function Boards() {
   const today = useToday();
-  const [asked, setAsked] = useState(last);
+  const [asked, setAsked] = useState(lastLooked);
   const [seen, setSeen] = useState<{ board: Leaderboard; without: string }>();
   const { game, period } = asked;
   const others = anytime(today);
@@ -43,7 +38,7 @@ export function Boards() {
     `/boards/${who}/${game}/${period}`,
     minutes * 60_000,
   );
-  const ask = (change: Partial<Asked>) => setAsked((last = { ...asked, ...change }));
+  const ask = (change: Partial<Looking>) => setAsked(look({ ...asked, ...change }));
 
   // The one before stays up until this one is here.
   if (answer && answer !== seen?.board)

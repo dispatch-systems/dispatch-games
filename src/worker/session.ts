@@ -113,28 +113,42 @@ const sessionAt = (db: D1Database, key: string, now: number) =>
       `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
          player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
          dsps.station, dsps.verified, iif(player.role='player', NULL, dsps.invite) AS invite,
-         session.renewed_at AS renewed
+         session.renewed_at AS renewed, instr(player.password, '.')>0 AS hasPassword,
+         told.id IS NOT NULL AS linked, iif(member.here, told.home, NULL) AS home
        FROM sessions session JOIN players player ON player.id=session.player
        JOIN dsps ON dsps.id=player.dsp
+       LEFT JOIN dispatch_dsps told ON told.dsp=dsps.id AND told.is_on=1
+       LEFT JOIN dispatch_members member ON member.player=player.id AND member.dsp=told.id
        WHERE session.token=? AND session.renewed_at>?`,
     )
     .bind(key, now - LASTS * DAY);
 
 function playerOf({ results: [row] }: D1Result) {
   if (!row) return undefined;
-  const { renewed, removed, dsp, code, name, station, verified, invite, ...rest } = row as Omit<
-    Player,
-    'removed' | 'dsp'
-  > &
+  const {
+    renewed,
+    removed,
+    hasPassword,
+    dsp,
+    code,
+    name,
+    station,
+    verified,
+    linked,
+    invite,
+    ...rest
+  } = row as Omit<Player, 'removed' | 'hasPassword' | 'dsp'> &
     Pick<Player['dsp'], 'code' | 'name' | 'station' | 'invite'> &
-    Record<'removed' | 'dsp' | 'verified' | 'renewed', number>;
-  const at = { id: dsp, code, name, station, verified: !!verified, invite };
-  const player: Player = { ...rest, removed: !!removed, dsp: at };
+    Record<'removed' | 'hasPassword' | 'dsp' | 'verified' | 'linked' | 'renewed', number>;
+  const at = { id: dsp, code, name, station, verified: !!verified, linked: !!linked, invite };
+  const player = { ...rest, removed: !!removed, hasPassword: !!hasPassword, dsp: at };
   return { player, renewed };
 }
 
-/** Who sent the request, and the cookies to renew theirs with when that is due. The database is a
- * trip away, so what `reads` asks of it goes along, and is given only once someone is signed in. */
+/** Who sent the request, and the cookies to renew theirs with when that is due. A page that doesn't
+ * say whose it asks for may be about to let in someone else, whose cookies those would replace. The
+ * database is a trip away, so what `reads` asks of it goes along, and is given only once someone is
+ * signed in. */
 export async function signedIn(
   db: D1Database,
   request: Request,
@@ -148,7 +162,7 @@ export async function signedIn(
   if (!found) throw new Fault('signed_out', 401);
   const { player, renewed } = found;
   meantFor(request, player.id);
-  if (renewed > now - RENEW) return { player, read };
+  if (renewed > now - RENEW || !request.headers.has('x-player')) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
   return { player, read, renew: kept(value, player.id) };
 }
