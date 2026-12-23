@@ -102,6 +102,21 @@ html {
   gap: 10px;
 }
 
+/* Closer together where a tablet has no room for all of it. */
+@media (max-width: 840px) {
+  .bar {
+    gap: 16px;
+  }
+
+  .bar nav {
+    gap: 0;
+  }
+
+  .bar nav > * {
+    padding: 0 8px;
+  }
+}
+
 @media (max-width: 720px) {
   html {
     scroll-padding: 58px 0 72px;

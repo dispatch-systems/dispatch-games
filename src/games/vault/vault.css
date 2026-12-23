@@ -105,11 +105,12 @@
 }
 
 .vault > div {
-  --tile: clamp(40px, (100cqh - 130px) / 7.4, 62px);
+  /* As large as the height leaves them, and the width with all that is beside them. */
+  --tile: clamp(40px, min((100cqh - 130px) / 7.4, (93cqw - 630px) / 4), 62px);
   --key: clamp(48px, (100cqh - 230px) / 4.6, 74px);
   display: grid;
   /* As wide as an attempt with both of its marks. */
-  grid-template: 'code tries' auto 'pad tries' auto / 380px calc(4 * var(--tile) + 250px);
+  grid-template: 'code tries' auto 'pad tries' auto / minmax(0, 380px) calc(4 * var(--tile) + 250px);
   gap: 14px clamp(44px, 7cqw, 90px);
   justify-content: center;
   margin: auto;
@@ -280,7 +281,7 @@
 /* A phone held sideways. */
 @container (min-width: 540px) and (max-height: 460px) {
   .vault > div {
-    --tile: clamp(24px, (100cqh - 100px) / 6, 40px);
+    --tile: clamp(24px, min((100cqh - 100px) / 6, (100cqw - 442px) / 4), 40px);
     --key: clamp(36px, (100cqh - 120px) / 4.4, 56px);
     grid-template: 'code tries' auto 'pad tries' auto / 250px calc(4 * var(--tile) + 160px);
     gap: 2px 32px;
