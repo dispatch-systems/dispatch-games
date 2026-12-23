@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { DAILY } from '../../src/games/servers.ts';
 import worker from '../../src/worker/index.ts';
-import { Browser, DB, drawn, fillLists, makeDsp, makePlayer } from './site.ts';
+import { Browser, DB, drawn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
 
 beforeAll(fillLists);
 
@@ -269,6 +269,36 @@ test('a move from a board that is behind is refused and changes nothing', async 
   });
   expect(await player.move('vault', 'guess', board, 2, { code })).toMatchObject({ status: 409 });
   expect((await player.today()).games.vault).toEqual(opened.board);
+});
+
+test('a move of someone who goes, or whose DSP does, as it is made', async () => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const player = await makePlayer(from.id);
+  for (const day of ['2030-03-02', '2030-03-03']) await wordy(player, day, 0);
+  at('2030-03-04');
+  const { games } = await player.today();
+  const { word } = await drawn<{ word: string }>('wordy', '2030-03-04');
+  // Their third perfect day is reported wherever they are by then.
+  let acts = [
+    `UPDATE players SET dsp=${to.id} WHERE id=${player.id}`,
+    `DELETE FROM dsps WHERE id=${from.id}`,
+  ];
+  player.db = meanwhile(async () => {
+    for (const act of acts.splice(0)) await DB.prepare(act).run();
+  });
+  const { board } = await player.move('wordy', 'guess', games.wordy!, 0, { word });
+  expect(board.record).toMatchObject({ streak: 3 });
+  const { results } = await DB.prepare("SELECT dsp FROM reports WHERE kind='scores' AND player=?")
+    .bind(player.id)
+    .all();
+  expect(results).toEqual([{ dsp: to.id }]);
+
+  acts = [`DELETE FROM players WHERE id=${player.id}`];
+  expect(await player.move('vault', 'hint', games.vault!, 0, {})).toMatchObject({
+    status: 409,
+    error: 'moved',
+  });
+  expect(await player.today()).toMatchObject({ error: 'signed_out' });
 });
 
 test('of the same last move sent many times at once, one is kept and scored', async () => {

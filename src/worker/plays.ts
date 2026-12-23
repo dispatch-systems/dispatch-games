@@ -186,7 +186,8 @@ export async function move(
         db
           .prepare(
             `INSERT INTO plays (player, day, game, stamp, play, points)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${open} ON CONFLICT DO NOTHING`,
+             SELECT id, ?2, ?3, ?4, ?5, ?6 FROM players WHERE id=?1 AND ${open}
+             ON CONFLICT DO NOTHING`,
           )
           .bind(...key, list(after), points, soFar),
         db
@@ -236,11 +237,12 @@ export async function move(
         db
           .prepare(
             `INSERT INTO reports (kind, dsp, player, detail, created_at)
-             SELECT 'scores', ?5, player, game, ?6 FROM records
+             SELECT 'scores', players.dsp, player, game, ?5
+             FROM records JOIN players ON players.id=player
              WHERE player=?1 AND game=?3 AND perfect>=${PERFECT} AND ${made}
              ON CONFLICT DO NOTHING`,
           )
-          .bind(...key, player.dsp.id, now),
+          .bind(...key, now),
       );
   }
   const who = byId(player);
