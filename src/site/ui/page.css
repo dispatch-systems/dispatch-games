@@ -30,6 +30,11 @@ html {
   color: var(--coral);
 }
 
+/* In sight itself however far the page is scrolled, which it isn't for them. */
+.bar a {
+  scroll-margin-top: -76px;
+}
+
 .bar nav {
   display: flex;
   gap: 6px;
