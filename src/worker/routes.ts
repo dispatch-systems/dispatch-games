@@ -80,7 +80,7 @@ const owning =
 const AN_EMAIL = 2000;
 
 /** Every address the API answers, by method. */
-const ROUTES: Record<string, Answer> = {
+const ROUTES = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
@@ -202,7 +202,7 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/admin/reports/:id': owning(({ db, params, sent, now }) =>
     admin.settle(db, params.id, sent, now),
   ),
-};
+} satisfies Record<string, Answer>;
 
 /** What answering costs, in the cheapest requests there are, which the rest are. One address may ask
  * for so much a minute, and so may one player, as cloudflare.config.ts says. */
@@ -239,7 +239,7 @@ const COSTS: Record<string, number> = {
   'POST /api/players/:id/reset': 5,
   'POST /api/invite': 5,
   'POST /api/dsp': 5,
-};
+} satisfies Partial<Record<keyof typeof ROUTES, number>>;
 
 /** The route a method and an address name, with the parts it leaves open. */
 export function find(asked: string) {
