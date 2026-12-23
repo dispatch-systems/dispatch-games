@@ -15,7 +15,10 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const [entries, setEntries] = useState<Record<number, Entry>>({});
   const entry = entries[guesses.length] ?? { code: BLANK };
   const [fault, setFault] = useState<string>();
-  const [sending, setSending] = useState(false);
+  /** The attempt being answered. It is once the board has it, in the same moment, so that no digit
+   * falls between the two. */
+  const [sent, setSent] = useState<number>();
+  const sending = sent === guesses.length;
   const [hinting, setHinting] = useState(false);
   /** The attempts from here on are made on this page, and come in as they are. */
   const [first] = useState(guesses.length);
@@ -40,9 +43,9 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
     );
     setFault(why);
     if (why) return;
-    setSending(true);
+    setSent(guesses.length);
     const after = await send('guess', { code }).catch(() => undefined);
-    setSending(false);
+    setSent(undefined);
     // The code stays where it wasn't sent, and where another tab was ahead with another.
     if (!after?.guesses.some((guess) => guess.code === code))
       setEntries({ [(after ?? board).guesses.length]: entry });

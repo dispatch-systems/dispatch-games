@@ -14,7 +14,10 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
   const typed = letters[board.turn] ?? '';
   // Counted, so that the row shakes again.
   const [refused, setRefused] = useState({ times: 0, isWord: true });
-  const [sending, setSending] = useState(false);
+  /** The turn whose guess is being answered. It is answered once the board is at the next, in the
+   * same moment, so that no letter falls between the two. */
+  const [sent, setSent] = useState<number>();
+  const sending = sent === board.turn;
   /** The rows from here on are guessed on this page, and turn their marks over. */
   const [first] = useState(board.guesses.length);
   const last = useRef<HTMLDivElement>(null);
@@ -32,9 +35,9 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
     const isWord = typed.length < LETTERS || isGuess(typed);
     if (typed.length < LETTERS || !isWord)
       return setRefused(({ times }) => ({ times: times + 1, isWord }));
-    setSending(true);
+    setSent(board.turn);
     const after = await send('guess', { word: typed }).catch(() => undefined);
-    setSending(false);
+    setSent(undefined);
     // The word stays where it wasn't sent, and where another tab was ahead with another.
     if (!after?.guesses.some(({ word }) => word === typed))
       setLetters({ [after?.turn ?? board.turn]: typed });
