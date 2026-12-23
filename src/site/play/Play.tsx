@@ -116,13 +116,15 @@ function Day({ game, board }: { game: Game; board: Board }) {
         </div>
       </header>
       {playing ? (
-        <div className="stage">
-          <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
-          {unsent && (
-            <p className="error" role="alert">
-              Couldn’t connect. Try again.
-            </p>
-          )}
+        <div className="room">
+          <div className="stage">
+            <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
+            {unsent && (
+              <p className="error" role="alert">
+                Couldn’t connect. Try again.
+              </p>
+            )}
+          </div>
         </div>
       ) : (
         <div className="over">
