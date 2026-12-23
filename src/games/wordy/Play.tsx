@@ -8,8 +8,8 @@ import guesses from './guesses.txt?raw';
 import { LETTERS } from './rules.ts';
 import type { WordyBoard } from './server.ts';
 
-/** The words a guess may be, so one that isn't is never sent. */
-const WORDS = new Set(guesses.trim().split('\n'));
+/** Whether a guess may be `word`, so one that isn't is never sent. Each is a line of its own. */
+const isGuess = (word: string) => guesses.includes(`${word}\n`);
 
 export function Play({ board, send, finish, contrast, covered }: Playing<WordyBoard>) {
   // Letters are typed for one guess, and gone with it.
@@ -29,7 +29,7 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
       setTyped({ turn: board.turn, letters: typing(typed, key) });
       return setRefused({ times: 0, isWord: true });
     }
-    const isWord = typed.length < LETTERS || WORDS.has(typed);
+    const isWord = typed.length < LETTERS || isGuess(typed);
     if (typed.length < LETTERS || !isWord)
       return setRefused(({ times }) => ({ times: times + 1, isWord }));
     setSending(true);
