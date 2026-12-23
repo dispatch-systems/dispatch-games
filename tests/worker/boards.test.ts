@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Leaderboard } from '../../src/api.ts';
-import { leaderboard } from '../../src/worker/boards.ts';
+import type { Leaderboard, Player } from '../../src/api.ts';
+import { boardReads, leaderboard } from '../../src/worker/boards.ts';
+import { byId } from '../../src/worker/session.ts';
 import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
 
 const DAY = '2030-01-10';
@@ -23,6 +24,12 @@ async function dspOf(scores: number[], made: Parameters<typeof makeDsp>[0] = { v
     players.push(player);
   }
   return { ...dsp, players };
+}
+/** Asks for Wordy's board, where only what comes after the first reads is by `db`. */
+async function wordys(db: D1Database, me: Player, period = 'today') {
+  const asked = { who: 'all', game: 'wordy', period };
+  const read = await DB.batch(boardReads(DB, byId(me), asked, Date.now()));
+  return leaderboard(db, me, asked, Date.now(), read);
 }
 const points = ({ rows }: Leaderboard) => rows.map((row) => row.points);
 const ranks = ({ rows }: Leaderboard) => rows.map((row) => row.rank);
@@ -90,7 +97,7 @@ test('someone gone is not on a board made hours ago, however many ask for it at 
     const { rows } = await board(mate, 'all/wordy/all');
     names.push(...rows.map(({ name }) => name));
   });
-  await leaderboard(making, me, { who: 'all', game: 'wordy', period: 'all' }, Date.now());
+  await wordys(making, me, 'all');
   expect(names).toEqual(['renamed']);
 });
 
@@ -110,19 +117,17 @@ test('a board that was ended while it was being made is not kept', async () => {
   const { me } = await players[0]!.today();
   // The platform owner acts just after the scores are read.
   const slow = meanwhile(() => DB.prepare('DELETE FROM boards').run());
-  const asked = { who: 'all', game: 'wordy', period: 'today' };
-  expect(points(await leaderboard(slow, me, asked, Date.now()))).toEqual([10]);
+  expect(points(await wordys(slow, me))).toEqual([10]);
   expect((await DB.prepare('SELECT * FROM boards').all()).results).toEqual([]);
 });
 
 test('the first making of a board is kept, though others began one meanwhile', async () => {
   const { players } = await dspOf([10]);
   const { me } = await players[0]!.today();
-  const asked = { who: 'all', game: 'wordy', period: 'today' };
   // Everyone else who asked is still waiting when the first has it.
   const stopped = meanwhile(() => Promise.reject(new Error('stopped')));
-  const busy = meanwhile(() => leaderboard(stopped, me, asked, Date.now()).catch(() => undefined));
-  await leaderboard(busy, me, asked, Date.now());
+  const busy = meanwhile(() => wordys(stopped, me).catch(() => undefined));
+  await wordys(busy, me);
   const saved = await DB.prepare('SELECT data FROM boards').first<{ data: string }>();
   expect(JSON.parse(saved!.data)).toMatchObject({ count: 1 });
 });

@@ -212,6 +212,33 @@ test('days finished in a row make a streak, a miss among them, and a day off end
   ]);
 });
 
+test('the database is a trip away, made once for the day and twice for a move', async () => {
+  const dsp = await makeDsp({ verified: true });
+  const [first, player] = [await makePlayer(dsp.id), await makePlayer(dsp.id)];
+  // It has the day's boards made and kept.
+  await wordy(first, '2030-01-14', 0);
+  const { games } = await player.today();
+  const { word } = await drawn<{ word: string }>('wordy', '2030-01-14');
+  const alone = Object.getPrototypeOf(DB.prepare('SELECT 1')) as D1PreparedStatement;
+  const spies = [
+    vi.spyOn(DB, 'batch'),
+    ...(['all', 'first', 'run'] as const).map((name) => vi.spyOn(alone, name)),
+  ];
+  const trips = async (asking: Promise<unknown>) => {
+    await asking;
+    const count = spies.reduce((sum, { mock }) => sum + mock.calls.length, 0);
+    for (const spy of spies) spy.mockClear();
+    return count;
+  };
+  expect(await trips(player.today())).toBe(1);
+  const board = games.wordy!;
+  const wrong = word === 'crane' ? 'slate' : 'crane';
+  expect(await trips(player.move('wordy', 'guess', board, 0, { word: wrong }))).toBe(2);
+  expect(await trips(player.move('wordy', 'guess', board, 1, { word }))).toBe(2);
+  expect(await trips(player.get('/api/boards/all/wordy/today'))).toBe(1);
+  for (const spy of spies) spy.mockRestore();
+});
+
 test('a move from a board that is behind is refused and changes nothing', async () => {
   const player = await makePlayer((await makeDsp()).id);
   const { games } = await player.today();

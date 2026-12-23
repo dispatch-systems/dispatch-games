@@ -1,8 +1,9 @@
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Overview } from '../../src/api.ts';
-import { move } from '../../src/worker/plays.ts';
+import { move, moveReads } from '../../src/worker/plays.ts';
+import { byId } from '../../src/worker/session.ts';
 import { digest } from '../../src/worker/tokens.ts';
-import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
+import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer } from './site.ts';
 
 const at = (time: string) => vi.setSystemTime(time);
 beforeAll(fillLists);
@@ -155,15 +156,11 @@ test('a hidden game is shown to nobody, and what is left of a list is counted', 
   // A move that was being made as it was hidden isn't kept.
   await browser.post('/api/admin/games/wordy', { shown: true });
   const { me } = await players[0]!.today();
-  const hiding = meanwhile(() =>
-    DB.prepare(
-      `INSERT INTO hidden VALUES ('wordy')
-    ON CONFLICT DO NOTHING`,
-    ).run(),
-  );
+  const read = await DB.batch(moveReads(DB, byId(me), 'wordy', Date.now()));
+  await browser.post('/api/admin/games/wordy', { shown: false });
   const sent = { day: '2030-01-10', turn: 0, word: 'crane' };
   await expect(
-    move(hiding, me, { game: 'wordy', name: 'guess' }, sent, Date.now()),
+    move(DB, me, { game: 'wordy', name: 'guess' }, sent, Date.now(), read),
   ).rejects.toMatchObject({ code: 'moved' });
   expect((await DB.prepare('SELECT * FROM plays').all()).results).toEqual([]);
   const { games } = await overview(browser);
@@ -220,11 +217,10 @@ test('scores removed as another day is finished take the totals with them', asyn
   const { browser } = await platformOwner();
   const [report] = (await overview(browser)).reports;
   // The platform owner acts just after the player's record is read.
-  const removing = meanwhile(() =>
-    browser.post(`/api/admin/reports/${report!.id}`, { remove: true }),
-  );
+  const read = await DB.batch(moveReads(DB, byId(me), 'vault', Date.now()));
+  await browser.post(`/api/admin/reports/${report!.id}`, { remove: true });
   await expect(
-    move(removing, me, { game: 'vault', name: 'guess' }, sent, Date.now()),
+    move(DB, me, { game: 'vault', name: 'guess' }, sent, Date.now(), read),
   ).rejects.toMatchObject({ code: 'moved' });
   const { board } = await player.move('vault', 'guess', sent, 0, sent);
   expect(board.record).toMatchObject({ streak: 1, points: 10, totals: { opened: 1 } });

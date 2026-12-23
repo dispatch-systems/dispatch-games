@@ -1,10 +1,11 @@
 import type { Board, Moved, Places, Player, Today } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
-import { places } from './boards.ts';
+import { placeReads, places } from './boards.ts';
 import { dayAt, daysFrom, endOf, periodsOf } from './clock.ts';
-import { daysOn, type Day } from './days.ts';
+import { dayReads, daysOn, type Day } from './days.ts';
 import { Fault } from './fault.ts';
+import { byId, type Who } from './session.ts';
 import { OVERALL, rows, team } from './team.ts';
 
 /** How many days in a row of the highest score there is are looked at. */
@@ -24,23 +25,23 @@ interface Kept {
   rank: number | null;
 }
 
-/** The player's record in each of `games`, and their place on `day` where they have one. */
-const records = (db: D1Database, { id, dsp }: Player, day: string, games: string[]) =>
+/** A player's record in each of `games`, and their place on `day` where they have one. */
+const records = (db: D1Database, who: Who, day: string, games: string[]) =>
   db
     .prepare(
       `SELECT record.*, total.points, (
          SELECT 1 + count(better.player) FROM scores mine
-         LEFT JOIN players mate ON mate.dsp=?3 AND mate.removed_at IS NULL
+         LEFT JOIN players mate ON mate.dsp=${who.dsp} AND mate.removed_at IS NULL
          LEFT JOIN scores better ON better.player=mate.id AND better.period=?2
            AND better.game=mine.game AND better.points>mine.points
-         WHERE mine.player=?1 AND mine.period=?2 AND mine.game=record.game
+         WHERE mine.player=${who.id} AND mine.period=?2 AND mine.game=record.game
          GROUP BY mine.player
        ) AS rank
        FROM records record
-       LEFT JOIN scores total ON total.player=?1 AND total.period='all' AND total.game=record.game
-       WHERE record.player=?1 AND record.game IN (SELECT value FROM json_each(?4))`,
+       LEFT JOIN scores total ON total.player=${who.id} AND total.period='all' AND total.game=record.game
+       WHERE record.player=${who.id} AND record.game IN (SELECT value FROM json_each(?3))`,
     )
-    .bind(id, day, dsp.id, list(games));
+    .bind(who.key, day, list(games));
 
 /** What `board` is of: a game's day, and a player's play and record. */
 interface Shown {
@@ -84,20 +85,28 @@ function board({ game, day, given, play, kept, places }: Shown): Board {
   };
 }
 
-/** The player's day so far in every daily game, and how their DSP's is going. */
-export async function today(db: D1Database, player: Player, now: number): Promise<Today> {
+export function todayReads(db: D1Database, who: Who, now: number) {
   const day = dayAt(now);
-  const [days, [plays, kept, mates, hidden]] = await Promise.all([
-    daysOn(db, day),
-    db.batch([
-      db
-        .prepare('SELECT game, play, points FROM plays WHERE player=? AND day=?')
-        .bind(player.id, day),
-      records(db, player, day, Object.keys(DAILY)),
-      team(db, player, day, OVERALL),
-      db.prepare('SELECT game FROM hidden'),
-    ]),
-  ]);
+  return [
+    dayReads(db, day),
+    db
+      .prepare(`SELECT game, play, points FROM plays WHERE player=${who.id} AND day=?2`)
+      .bind(who.key, day),
+    records(db, who, day, Object.keys(DAILY)),
+    team(db, who, day, OVERALL),
+    db.prepare('SELECT game FROM hidden'),
+  ];
+}
+
+/** The player's day so far in every daily game, and how their DSP's is going. */
+export async function today(
+  db: D1Database,
+  player: Player,
+  now: number,
+  [drawn, plays, kept, mates, hidden]: D1Result[],
+): Promise<Today> {
+  const day = dayAt(now);
+  const days = await daysOn(db, day, drawn!);
   const saved = plays!.results as { game: string; play: string; points: number | null }[];
   const off = (hidden!.results as { game: string }[]).map(({ game }) => game);
   // One whose scores were removed since has no place in its DSP either.
@@ -121,6 +130,18 @@ export async function today(db: D1Database, player: Player, now: number): Promis
   };
 }
 
+export function moveReads(db: D1Database, who: Who, game: string, now: number) {
+  const day = dayAt(now);
+  return [
+    dayReads(db, day),
+    db
+      .prepare(`SELECT play, stamp FROM plays WHERE player=${who.id} AND day=?2 AND game=?3`)
+      .bind(who.key, day, game),
+    db.prepare(`SELECT totals FROM records WHERE player=${who.id} AND game=?2`).bind(who.key, game),
+    db.prepare('SELECT game FROM hidden WHERE game=?').bind(game),
+  ];
+}
+
 /** A move on the board the player sees: `sent.day`, and `sent.turn`, how many turns it shows.
  * Refused, costing nothing, when the rules don't allow it or the board is behind the day as kept:
  * yesterday's, or one that another tab or a lost answer has moved on. */
@@ -130,20 +151,11 @@ export async function move(
   { game, name }: { game: string; name: string },
   sent: Sent,
   now: number,
+  [drawn, plays, kept, hidden]: D1Result[],
 ): Promise<Moved> {
   const rules = DAILY[game]!;
   const day = dayAt(now);
-  const [days, [plays, kept, hidden]] = await Promise.all([
-    daysOn(db, day),
-    db.batch([
-      db
-        .prepare('SELECT play, stamp FROM plays WHERE player=? AND day=? AND game=?')
-        .bind(player.id, day, game),
-      db.prepare('SELECT totals FROM records WHERE player=? AND game=?').bind(player.id, game),
-      db.prepare('SELECT game FROM hidden WHERE game=?').bind(game),
-    ]),
-  ]);
-  const given = days[game];
+  const given = (await daysOn(db, day, drawn!))[game];
   if (!given || hidden!.results.length) throw new Fault('no_game_today', 503);
   const row = plays!.results[0] as { play: string; stamp: number } | undefined;
   const before: unknown = row ? JSON.parse(row.play) : rules.start;
@@ -231,14 +243,18 @@ export async function move(
           .bind(...key, player.dsp.id, now),
       );
   }
-  writes.push(records(db, player, day, [game]));
-  if (finished) writes.push(team(db, player, day, OVERALL));
-  const answers = await db.batch(writes);
+  const who = byId(player);
+  const seen = [records(db, who, day, [game])];
+  if (points !== null && player.dsp.verified)
+    seen.push(...placeReads(db, player, day, [{ game, points }]));
+  if (finished) seen.push(team(db, who, day, OVERALL));
+  const answers = await db.batch([...writes, ...seen]);
   if (!answers[0]!.meta.changes) throw new Fault('moved', 409);
-  const mates = finished ? rows(answers.pop()!) : undefined;
-  const record = answers.pop()!.results[0] as Kept;
+  const [recorded, ...near] = answers.slice(writes.length);
+  const mates = finished ? rows(near.pop()!) : undefined;
+  const record = recorded!.results[0] as Kept;
   const scored = points === null || record.rank === null ? [] : [{ game, points }];
-  const placed = await places(db, player, day, scored, now);
+  const placed = await places(db, player, day, scored, now, near);
   const shown = { game, day, given, play: after, kept: record, places: placed[game] };
   return { board: board(shown), team: mates };
 }

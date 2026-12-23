@@ -3,16 +3,16 @@ import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
 import * as admin from './admin.ts';
-import { leaderboard } from './boards.ts';
+import { boardReads, leaderboard } from './boards.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
 import { within } from './limits.ts';
 import * as names from './names.ts';
 import * as managing from './players.ts';
-import { move, today } from './plays.ts';
+import { move, moveReads, today, todayReads } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIES, signedIn, signIn, signOut, type Known } from './session.ts';
+import { NO_COOKIES, signedIn, signIn, signOut, type Known, type Who } from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -28,24 +28,28 @@ export interface Asked {
   cost: number;
 }
 type Answer = (asked: Asked) => Promise<unknown>;
-type PlayerAnswer = (asked: Asked & { player: Player }) => Promise<unknown>;
+/** `read` is what the route's `Reads` asked the database for. */
+type PlayerAnswer = (asked: Asked & { player: Player; read: D1Result[] }) => Promise<unknown>;
+/** What an answer needs that can be read before anyone knows who asks. */
+type Reads = (asked: Asked, who: Who) => D1PreparedStatement[];
 
 /** Answers whoever is signed in, someone removed from their DSP too. */
 const signed =
-  (answer: PlayerAnswer): Answer =>
+  (answer: PlayerAnswer, reads: Reads = () => []): Answer =>
   async (asked) => {
-    const { player, renew } = await signedIn(asked.db, asked.request, asked.now);
+    const { db, request, now } = asked;
+    const { player, read, renew } = await signedIn(db, request, now, (who) => reads(asked, who));
     await within(asked.env.PLAYER, String(player.id), asked.cost);
-    const answered = await answer({ ...asked, player });
+    const answered = await answer({ ...asked, player, read });
     return answered instanceof Response ? answered : json(answered ?? {}, { cookies: renew });
   };
 
 /** Answers a DSP's players alone. */
-const playing = (answer: PlayerAnswer) =>
+const playing = (answer: PlayerAnswer, reads?: Reads) =>
   signed(async (asked) => {
     if (asked.player.removed) throw new Fault('removed', 403, { me: asked.player });
     return answer(asked);
-  });
+  }, reads);
 
 /** Signs in whoever `answer` names. */
 const signing =
@@ -68,15 +72,22 @@ const ROUTES: Record<string, Answer> = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
-  'GET /api/today': playing(({ db, player, now }) => today(db, player, now)),
-  'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
-    const { game = '', move: name = '' } = params;
-    if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
-      throw new Fault('not_found', 404);
-    return move(db, player, { game, name }, sent, now);
-  }),
-  'GET /api/boards/:who/:game/:period': playing(({ db, player, params, now }) =>
-    leaderboard(db, player, params, now),
+  'GET /api/today': playing(
+    ({ db, player, now, read }) => today(db, player, now, read),
+    ({ db, now }, who) => todayReads(db, who, now),
+  ),
+  'POST /api/games/:game/:move': playing(
+    ({ db, player, now, params, sent, read }) => {
+      const { game = '', move: name = '' } = params;
+      if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
+        throw new Fault('not_found', 404);
+      return move(db, player, { game, name }, sent, now, read);
+    },
+    ({ db, now, params }, who) => moveReads(db, who, params.game!, now),
+  ),
+  'GET /api/boards/:who/:game/:period': playing(
+    ({ db, player, params, now, read }) => leaderboard(db, player, params, now, read),
+    ({ db, params, now }, who) => boardReads(db, who, params, now),
   ),
 
   // Signing in, and getting an account to.

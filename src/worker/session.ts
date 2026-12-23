@@ -66,12 +66,33 @@ function meantFor(request: Request, player: number) {
   if (meant && Number(meant) !== player) throw new Fault('other_player', 409);
 }
 
-/** Who sent the request, and the cookies to renew theirs with when that is due. */
-export async function signedIn(db: D1Database, request: Request, now: number) {
+/** A player as a statement finds them: `key` is its ?1, and `id` and `dsp` go in its SQL. */
+export interface Who {
+  key: number | string;
+  id: string;
+  dsp: string;
+}
+const found = (key: Who['key'], id: string): Who => ({
+  key,
+  id,
+  dsp: `(SELECT dsp FROM players WHERE id=${id})`,
+});
+export const byId = ({ id }: { id: number }) => found(id, '?1');
+/** By the session a request sent, before anyone knows whose it is, if it is anyone's. */
+const bySession = (key: string) => found(key, '(SELECT player FROM sessions WHERE token=?1)');
+
+/** Who sent the request, and the cookies to renew theirs with when that is due. The database is a
+ * trip away, so what `reads` asks of it goes along, and is given only once someone is signed in. */
+export async function signedIn(
+  db: D1Database,
+  request: Request,
+  now: number,
+  reads: (who: Who) => D1PreparedStatement[],
+) {
   const value = held(request, COOKIE);
   if (!value) throw new Fault('signed_out', 401);
   const key = await digest(value);
-  const row = await db
+  const session = db
     .prepare(
       `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
          player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
@@ -80,20 +101,21 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
        JOIN dsps ON dsps.id=player.dsp
        WHERE session.token=? AND session.renewed_at>?`,
     )
-    .bind(key, now - LASTS * DAY)
-    .first<
-      Omit<Player, 'removed' | 'dsp'> &
+    .bind(key, now - LASTS * DAY);
+  const [whose, ...read] = await db.batch([session, ...reads(bySession(key))]);
+  const row = whose!.results[0] as
+    | (Omit<Player, 'removed' | 'dsp'> &
         Pick<Player['dsp'], 'code' | 'name' | 'station'> &
-        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>
-    >();
+        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>)
+    | undefined;
   if (!row) throw new Fault('signed_out', 401);
   const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
   const dsp = { id, code, name, station, verified: !!verified };
   const player: Player = { ...rest, removed: !!removed, dsp };
   meantFor(request, player.id);
-  if (renewed > now - RENEW) return { player };
+  if (renewed > now - RENEW) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
-  return { player, renew: kept(value) };
+  return { player, read, renew: kept(value) };
 }
 
 /** Signs this browser out. */
