@@ -1,6 +1,5 @@
 import { CircleHelp, Share2 } from 'lucide-react';
 import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { Finished } from '../../api.ts';
 import { GAMES, type Game } from '../../games/index.ts';
 import type { AnytimeScreens, Played } from '../../games/screens.ts';
 import { keep, recall } from '../kept.ts';
@@ -10,7 +9,7 @@ import { Page } from '../ui/Page.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
 import { Guide, Tool, Top } from './Play.tsx';
 import { Places } from './Result.tsx';
-import { keepRound, settle, start } from './rounds.ts';
+import { keepRound, settle, start, type Settled } from './rounds.ts';
 import { screensOf } from './screens.ts';
 import { ShareSheet } from './ShareSheet.tsx';
 import './anytime.css';
@@ -19,7 +18,7 @@ import './anytime.css';
 interface Over {
   round: Played<object>;
   isBest: boolean;
-  came?: Finished | 'refused';
+  came?: Settled['came'];
 }
 
 /** The rounds of a game, one after another. The API answers for each with the next. */
@@ -38,8 +37,9 @@ function useRounds(game: string) {
     asking.current ??= (async () => {
       setFailed(false);
       try {
-        const came = await settle(game, me.id);
-        if (came) setOver((last) => last && { ...last, came });
+        const settled = await settle(game, me.id);
+        const came = settled?.came;
+        setOver((last) => (last && last.round.seed === settled?.seed ? { ...last, came } : last));
         const next = came && came !== 'refused' ? came : await start(game);
         setSeed(next.seed);
         return true;

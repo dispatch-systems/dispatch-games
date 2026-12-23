@@ -646,7 +646,7 @@ test('a round is kept until the API answers for it, and sent when the site is op
   const last = await openAs(1);
   const came = last.settle('stack_up', 1);
   await asked(FINISH).answer(finished(41));
-  expect(await came).toMatchObject({ best: 41, seed: 6 });
+  expect(await came).toMatchObject({ seed: ROUND.seed, came: { best: 41, seed: 6 } });
   expect(theirBest()).toBe(41);
   expect(await last.settle('stack_up', 1)).toBeUndefined();
   expect(waiting).toEqual([]);
@@ -664,10 +664,20 @@ test('a round that cannot count is let go, and the best is again what the API ha
   site.keepRound('stack_up', 1, ROUND);
   const came = site.settle('stack_up', 1);
   await asked(FINISH).answer({ error: 'not_held' }, 409);
-  expect(await came).toBe('refused');
+  expect(await came).toEqual({ seed: ROUND.seed, came: 'refused' });
   await asked('/today').answer({ ...day(1), bests: { stack_up: 20 } });
   expect(theirBest()).toBe(20);
   expect(await (await openAs(1)).settle('stack_up', 1)).toBeUndefined();
+});
+
+test('the best is what the API has once scores were taken away', async () => {
+  const site = await openAs(1);
+  site.keepRound('stack_up', 1, ROUND);
+  site.beat('stack_up', ROUND.points);
+  void site.settle('stack_up', 1);
+  await asked(FINISH).answer(finished(0));
+  await asked('/today').answer({ ...day(1), bests: { stack_up: 0 } });
+  expect(theirBest()).toBe(0);
 });
 
 test('a round shows its score as the best only where it is one', async () => {

@@ -19,14 +19,20 @@ export function keepRound(game: string, by: number, round: Played<object>) {
   keep(nameOf(game, by), round);
 }
 
-/** Sends a round that is kept, if there is one, and gives what it came to. It is `refused` where it
- * can't count, whenever it is sent. */
-export async function settle(game: string, by: number): Promise<Finished | 'refused' | undefined> {
+/** A round the API has answered for, by its seed, and what it came to: `refused` where it can't
+ * count, whenever it is sent. */
+export interface Settled {
+  seed: number;
+  came: Finished | 'refused';
+}
+
+/** Sends a round that is kept, if there is one. Another tab may have played it. */
+export async function settle(game: string, by: number): Promise<Settled | undefined> {
   const name = nameOf(game, by);
   const round = unsent.get(name) ?? recall<Played<object>>(name);
   if (!round) return undefined;
-  const { seed, sent } = round;
-  let came: Finished | 'refused';
+  const { seed, sent, points } = round;
+  let came: Settled['came'];
   try {
     came = await askAs<Finished>(`/rounds/${game}/finish`, { ...sent, seed });
   } catch (failure) {
@@ -36,13 +42,13 @@ export async function settle(game: string, by: number): Promise<Finished | 'refu
   unsent.delete(name);
   // Another tab may have finished one since.
   if (recall<Round>(name)?.seed === seed) keep(name, undefined);
-  // Its score was shown as if it counted.
-  if (came === 'refused') reload();
+  // Its score was shown as if it counted. One taken away since is in no best.
+  if (came === 'refused' || came.best < points) reload();
   else {
     beat(game, came.best);
     for (const who of ['dsp', 'station', 'all']) forget(`/boards/${who}/${game}/`);
   }
-  return came;
+  return { seed, came };
 }
 
 /** Asks for the round that the player holds. */

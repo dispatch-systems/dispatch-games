@@ -376,6 +376,12 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
            ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
         )
         .bind(player.id, player.dsp.id, JSON.stringify(Object.keys(ANYTIME))),
+      // What is said of them goes along, so it isn't said again of them there.
+      db
+        .prepare(
+          'UPDATE OR REPLACE reports SET dsp=?1 WHERE player=?2 AND ?1=(SELECT dsp FROM players WHERE id=?2)',
+        )
+        .bind(dsp.id, player.id),
     ]),
   );
   if (!moved!.meta.changes) {

@@ -320,9 +320,15 @@ test('a score only a machine would make is reported once, and can be removed', a
   await play(fast, 302, true);
   expect(await reports()).toEqual([]);
   await play(fast, 304, true);
-  const [again] = await reports();
+  // It is about them wherever they go.
+  const to = await makeDsp({ verified: true });
+  await fast.post('/api/move', { code: to.code, invite: to.invite });
+  await play(fast, 306, true);
+  const [again, ...others] = await reports();
+  expect(again).toMatchObject({ points: 304, dsp: { code: to.code } });
+  expect(others).toEqual([]);
 
-  expect(await points(fast, 'all/stack_up/all')).toEqual([304, 5]);
+  expect(await points(fast, 'all/stack_up/all')).toEqual([306, 5]);
   await owner.post(`/api/admin/reports/${again!.id}`, { remove: true });
   expect(await reports()).toEqual([]);
   expect(await points(fast, 'all/stack_up/all')).toEqual([5]);
@@ -334,7 +340,7 @@ test('a score only a machine would make is reported once, and can be removed', a
     'overall all',
     'wordy all',
   ]);
-  expect(await play(fast, 2)).toMatchObject({ best: 2, rank: 2 });
+  expect(await play(fast, 2)).toMatchObject({ best: 2, rank: 1 });
 });
 
 test('each night forgets old days’ bests, and a DSP that only plays rounds isn’t idle', async () => {
