@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => ({
   environments: {
     client: {
       build: {
+        // Vite's own, but for iPhones that stopped short of iOS 16.4: they skip a media query written
+        // as `(width <= 720px)`, which the build makes of `(max-width: 720px)` where all can read it.
+        target: ['chrome111', 'edge111', 'firefox114', 'safari16', 'ios16'],
         rolldownOptions: {
           output: {
             // What is big and seldom changes gets a file of its own, which the browser keeps when
