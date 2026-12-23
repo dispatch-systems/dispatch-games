@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import './sheet.css';
 
 /** The longest between the two taps of a double one, in milliseconds. */
@@ -16,25 +16,27 @@ export function Sheet({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const shown = dialog.current!;
     shown.showModal();
-    // Nothing on it is chosen yet.
-    shown.focus();
     // The page behind it stays where it is, and as wide where its scrollbar goes.
     const { style, clientWidth } = document.documentElement;
     style.scrollbarGutter = clientWidth < innerWidth ? 'stable' : '';
     style.overflow = 'hidden';
     return () => {
       style.overflow = style.scrollbarGutter = '';
+      // While it is still on the page, or the keyboard isn't put back where it was.
       shown.close();
     };
   }, []);
-  // The second of two quick taps is for what was there before it, not for what it now asks.
+  /** When what it now shows came up. */
   const since = useRef(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     since.current = performance.now();
+    // Nothing on it is chosen yet, nor on another it turns into.
+    dialog.current!.focus();
   }, [title]);
+  // The second of two quick taps is for what was there before it, not for what it now asks.
   const isEarly = ({ timeStamp }: MouseEvent) => timeStamp - since.current < DOUBLE;
   const press = (event: MouseEvent) => {
     if (!isEarly(event)) return;

@@ -92,7 +92,13 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
         <div className="tries">
           <header>
             <strong role="status">{left === 1 ? '1 attempt left' : `${left} attempts left`}</strong>
-            <button type="button" className="btn second slim" onClick={() => setHinting(true)}>
+            <button
+              type="button"
+              className="btn second slim"
+              // The keyboard stays with the game.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setHinting(true)}
+            >
               <Lightbulb size={17} />
               {hints.length ? `Hints (${hints.length})` : 'Hint'}
             </button>
