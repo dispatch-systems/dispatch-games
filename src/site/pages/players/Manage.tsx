@@ -1,5 +1,5 @@
 import { Crown, KeyRound, Pencil, Shield, UserX } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Mate, Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
 import { Refusal } from '../../ask.ts';
@@ -21,6 +21,8 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
     const { token } = (await ask('reset')) as { token: string };
     setLink(`${location.origin}/r/${token}`);
   };
+  // Asked for once, however often it is tapped: each link ends the one before.
+  const asked = useRef<Promise<void>>(undefined);
 
   /** Shows someone as they now are, or without them. */
   const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
@@ -102,7 +104,10 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
   return (
     <Sheet title={username} close={close}>
       <div className="menu">
-        <button type="button" onClick={() => void reset().catch(() => setDoing('reset'))}>
+        <button
+          type="button"
+          onClick={() => void (asked.current ??= reset().catch(() => setDoing('reset')))}
+        >
           <KeyRound size={20} />
           Reset password
         </button>
