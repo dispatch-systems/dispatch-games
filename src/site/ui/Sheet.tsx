@@ -18,7 +18,14 @@ export function Sheet({
     shown.showModal();
     // Nothing on it is chosen yet.
     shown.focus();
-    return () => shown.close();
+    // The page behind it stays where it is, and as wide where its scrollbar goes.
+    const { style, clientWidth } = document.documentElement;
+    style.scrollbarGutter = clientWidth < innerWidth ? 'stable' : '';
+    style.overflow = 'hidden';
+    return () => {
+      style.overflow = style.scrollbarGutter = '';
+      shown.close();
+    };
   }, []);
   // What is around it is the dialog itself, as its content covers all of the rest.
   const outside = (event: MouseEvent) => {
