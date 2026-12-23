@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Dsp, Player } from '../../api.ts';
-import { ask, Refusal } from '../ask.ts';
+import { Refusal } from '../ask.ts';
 import { useAsked } from '../asked.ts';
+import { useEntering } from '../entering.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
 import { askAs, enter, reload, useSession } from '../session.ts';
 import { Account, Field, Form } from '../ui/Form.tsx';
@@ -35,32 +36,20 @@ export function Join(invited: Invited) {
   if (me.dsp.code === dsp.code && !me.removed) return <Elsewhere to="/" />;
   return <Move me={me} dsp={dsp} invited={invited} />;
 }
-const isTaken = (failure: unknown) =>
-  failure instanceof Refusal && failure.code === 'username_taken';
 const addressOf = ({ code, invite }: Invited) =>
   `/dsps/${encodeURIComponent(code)}/${encodeURIComponent(invite)}`;
 
 function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: () => void }) {
-  /** Whether an answer was lost, so the account may be made already. */
-  const lost = useRef(false);
+  const enterBy = useEntering();
   return (
     <Solo>
       <DspChip dsp={dsp} big />
       <h1>Join your team</h1>
       <Form
         action="Join"
-        send={async (said) => {
-          try {
-            await ask('/join', { ...invited, ...said });
-          } catch (failure) {
-            if (!(failure instanceof Refusal)) lost.current = true;
-            if (!lost.current || !isTaken(failure)) throw failure;
-            // By them, if that password is theirs.
-            await ask('/sign-in', { code: dsp.code, ...said }).catch((why: unknown) => {
-              throw why instanceof Refusal ? failure : why;
-            });
-          }
-          await enter();
+        send={({ username = '', password = '', ...names }) => {
+          const by = { code: dsp.code, username, password };
+          return enterBy('/join', { ...invited, ...by, ...names }, by);
         }}
       >
         <Account />
@@ -85,7 +74,7 @@ function Move({ me, dsp, invited }: { me: Player; dsp: Dsp; invited: Invited }) 
           try {
             await askAs('/move', { ...invited, ...said });
           } catch (failure) {
-            if (isTaken(failure)) setRenames(true);
+            if (failure instanceof Refusal && failure.code === 'username_taken') setRenames(true);
             throw failure;
           }
           await enter();

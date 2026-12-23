@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ask, Refusal } from '../ask.ts';
+import { useEntering } from '../entering.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
-import { enter, useSession } from '../session.ts';
+import { useSession } from '../session.ts';
 import { EmailCode } from '../ui/EmailCode.tsx';
 import { Account, DspFields, Form } from '../ui/Form.tsx';
 import { Invite, useInvite } from '../ui/Invite.tsx';
@@ -15,6 +16,7 @@ export default function Claim() {
   const [pass, setPass] = useState('');
   const [at, setAt] = useState<'dsp' | 'taken' | 'account' | 'ready'>('dsp');
   const [dsp, setDsp] = useState({ name: '', code: '', station: '' });
+  const enterBy = useEntering();
 
   if (at === 'ready') return <Ready />;
   if (!pass)
@@ -35,9 +37,9 @@ export default function Claim() {
         <Form
           key="account"
           action="Create DSP"
-          send={async (said) => {
-            await ask('/claim', { pass, ...dsp, ...said });
-            await enter();
+          send={async ({ username = '', password = '', ...names }) => {
+            const by = { code: dsp.code, username, password };
+            await enterBy('/claim', { pass, ...dsp, ...by, ...names }, by);
             setAt('ready');
           }}
         >

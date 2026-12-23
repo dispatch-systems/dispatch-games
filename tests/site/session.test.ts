@@ -205,6 +205,31 @@ test('nor when too many ask at once for the day', async () => {
   expect(location.pathname).toBe('/');
 });
 
+test('what worked with its answer lost, and is then refused, lets someone in all the same', async () => {
+  const site = await open('');
+  let enterBy!: ReturnType<typeof site.useEntering>;
+  renderToStaticMarkup(createElement(() => ((enterBy = site.useEntering()), null)));
+  const press = () => failure(enterBy('/join', {}, { code: 'D1', username: 'ann', password: 'p' }));
+  const taken = { error: 'username_taken' };
+  // Refused at first, it is someone else's.
+  let pressed = press();
+  await asked('/join').answer(taken, 409);
+  expect(await pressed).toBe('username_taken');
+  pressed = press();
+  await asked('/join').fail();
+  expect(await pressed).toBe('Failed to fetch');
+  pressed = press();
+  await asked('/join').answer(taken, 409);
+  await asked('/sign-in').answer({ error: 'wrong_password' }, 422);
+  expect(await pressed).toBe('username_taken');
+  pressed = press();
+  await asked('/join').answer(taken, 409);
+  await asked('/sign-in').answer({});
+  await asked('/today').answer(day(1));
+  expect(await pressed).toBe('none');
+  expect(theirs()).toBe(1);
+});
+
 test('nobody else’s day is left in a browser that is full', async () => {
   const site = await openAs(1);
   localStorage.setItem = () => {
