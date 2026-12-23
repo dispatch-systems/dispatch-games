@@ -27,6 +27,8 @@ const Claim = lazy(() => part(LATER.claim));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
 const ahead = (load: () => Promise<unknown>) => void load().catch(() => undefined);
+/** Does it once what was just drawn is on the screen. */
+const afterPaint = (then: () => void) => void requestAnimationFrame(() => setTimeout(then));
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
@@ -54,8 +56,10 @@ export function App() {
     if (!playing) return;
     // So that going to one shows it at once: the likeliest first, and then all of them.
     if (next) ahead(() => loadScreens(next));
-    for (const { id } of GAMES) ahead(() => loadScreens(id));
-    for (const page of Object.values(LATER)) ahead(page);
+    afterPaint(() => {
+      for (const { id } of GAMES) ahead(() => loadScreens(id));
+      for (const page of Object.values(LATER)) ahead(page);
+    });
   }, [playing, next]);
 
   if (first === 'admin') return <Admin />;
