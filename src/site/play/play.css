@@ -136,6 +136,11 @@
   .app > .play {
     min-height: 100dvh;
   }
+
+  /* Nothing has to be kept clear of them, and a page kept so jumps as its buttons get focus. */
+  html:has(.play) {
+    scroll-padding: 0;
+  }
 }
 
 @media (max-width: 900px) {
