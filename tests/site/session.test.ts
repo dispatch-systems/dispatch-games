@@ -134,7 +134,7 @@ test('an answer that comes once someone else is signed in is nobody’s', async 
   await entering;
   await late[0]!.answer({ players: [] });
   await late[1]!.answer({ error: 'signed_out' }, 401);
-  expect([await players, await boards]).toEqual(['other_player', 'other_player']);
+  expect([await players, await boards]).toEqual(['late', 'late']);
   expect(theirs()).toBe(2);
 });
 
@@ -245,6 +245,22 @@ test('changes are shown at once, sent in order, and undone where they fail', asy
   });
 });
 
+test('a change that was made stays, whatever was asked or changed beside it', async () => {
+  const site = await openAs(1);
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player', bo: 'player' });
+  // As when the page asks how it is, and is answered in the middle of them.
+  const isWaited = site.asking('/players');
+  change('ann', 'manager');
+  change('bo', 'manager');
+  await asked('/ann/manager').answer({});
+  expect(isWaited()).toBe(false);
+  site.amend<Record<string, string>>('/players', (all) => ({ ...all, cy: 'player' }));
+  await asked('/bo/manager').fail();
+  await asked('/players').fail();
+  expect(shown()).toEqual({ ann: 'manager', bo: 'player', cy: 'player' });
+});
+
 test('changes one player left behind are neither sent nor undone for the next', async () => {
   const site = await openAs(1);
   const { shown, change } = roles(site);
@@ -280,6 +296,14 @@ test('an older answer about the day never takes the place of a newer', async () 
   await asked('/today').answer(removed, 403);
   expect([await reading, await removing]).toEqual(['removed', 'removed']);
   expect(theirs()).toBeUndefined();
+  // Or that they were, once they are back.
+  const back = [failure(site.load()), failure(site.load())];
+  const old = asked('/today');
+  await asked('/today').answer(day(1));
+  await old.answer(removed, 403);
+  await asked('/today').answer(day(1));
+  expect(await Promise.all(back)).toEqual(['none', 'none']);
+  expect(theirs()).toBe(1);
 });
 
 test('signing out is for whoever is shown', async () => {

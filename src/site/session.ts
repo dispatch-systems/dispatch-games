@@ -70,20 +70,20 @@ export function useToday() {
 export const lastDsp = () => recall<Dsp>('dsp');
 
 /** Gives what the API answers whoever is shown, and notices where it says they are no longer
- * here. By the time it does someone else may be, whom it isn't for. */
-async function noticing<Answer>(asking: Promise<Answer>) {
+ * here. It is too late for either once someone else is shown, or it isn't `news`. */
+async function noticing<Answer>(asking: Promise<Answer>, isNews = () => true) {
   const by = whose(shown());
-  const isTheirs = () => whose(shown()) === by;
+  const isLate = () => whose(shown()) !== by || !isNews();
   try {
     const answer = await asking;
-    if (isTheirs()) return answer;
+    if (!isLate()) return answer;
   } catch (failure) {
-    if (isTheirs()) {
+    if (!isLate()) {
       if (failure instanceof Refusal) notice(failure);
       throw failure;
     }
   }
-  throw new Refusal('other_player');
+  throw new Refusal('late');
 }
 function notice({ code, more }: Refusal) {
   if (code === 'signed_out') set({ is: 'nobody' });
@@ -102,14 +102,15 @@ export const askAs = <Answer = object>(path: string, sent?: object) =>
 /** Reads the day again, and says how it is. */
 export async function load(): Promise<Today> {
   const read = ++reads;
+  const isNews = () => read > outdated;
   try {
-    const today = await noticing(ask<Today>('/today'));
-    if (read <= outdated) return await load();
+    const today = await noticing(ask<Today>('/today'), isNews);
     outdated = read;
     loaded = Date.now();
     set({ is: 'player', today });
     return today;
   } catch (failure) {
+    if (failure instanceof Refusal && failure.code === 'late' && !isNews()) return load();
     if (session.is === 'unknown') set({ is: 'unknown', failed: true });
     throw failure;
   }

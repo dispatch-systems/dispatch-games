@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Players } from '../../../api.ts';
-import { tell } from '../../answers.ts';
+import { amend } from '../../answers.ts';
 import { many } from '../../say.ts';
 import { askAs, change, deleteWith, useToday } from '../../session.ts';
 import { DspFields, Field, Form } from '../../ui/Form.tsx';
@@ -33,7 +33,7 @@ export function EditDsp({ everyone, close }: { everyone: Players; close: () => v
             station: station.trim().toUpperCase(),
           };
           if (!waiting) change({ dsp: { ...me.dsp, ...called } });
-          tell('/players', { ...everyone, wanted: waiting ? called : null });
+          amend('/players', (now: Players) => ({ ...now, wanted: waiting ? called : null }));
           close();
         }}
       >

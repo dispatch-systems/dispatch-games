@@ -1,7 +1,7 @@
 import { Crown, KeyRound, Pencil, Shield, UserX } from 'lucide-react';
 import { useState } from 'react';
 import type { Mate, Players } from '../../../api.ts';
-import { lastAnswer, tell } from '../../answers.ts';
+import { amend } from '../../answers.ts';
 import { showAs } from '../../asked.ts';
 import { askAs, change, useToday } from '../../session.ts';
 import { Field, Form } from '../../ui/Form.tsx';
@@ -22,12 +22,13 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
 
   /** Shows someone as they now are, or without them. */
   const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
-    const everyone = lastAnswer('/players')!.answer as Players;
-    const players = everyone.players.flatMap((each) => {
-      if (each.id !== id) return [others && each.id === me.id ? { ...each, ...others } : each];
-      return changes ? [{ ...each, ...changes }] : [];
-    });
-    tell('/players', { ...everyone, players });
+    amend('/players', ({ players, ...rest }: Players) => ({
+      ...rest,
+      players: players.flatMap((each) => {
+        if (each.id !== id) return [others && each.id === me.id ? { ...each, ...others } : each];
+        return changes ? [{ ...each, ...changes }] : [];
+      }),
+    }));
     close();
   };
 

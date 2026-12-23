@@ -42,6 +42,9 @@ function set(path: string, changed: Partial<Kept>) {
 /** Has something shown as what the API answers at `path`, whatever it was asked before. */
 export const tell = (path: string, said: unknown) =>
   set(path, { said, at: Date.now(), failed: undefined, asking: undefined });
+/** Has it say what the API has since made of it. */
+export const amend = <Answer>(path: string, make: (said: Answer) => Answer) =>
+  tell(path, make(answers.get(path)?.said as Answer));
 /** Has it shown that the API didn't answer, beside what it last did. */
 export const tellFailed = (path: string, failed: string) =>
   set(path, { failed, asking: undefined });
@@ -56,11 +59,12 @@ export function asking(path: string) {
 
 export const addChange = (path: string, change: Change) =>
   set(path, { changes: [...changesTo(path), change] });
-/** Ends the first of the changes to `path`, which the API made, or didn't. */
+/** Ends the first of the changes to `path`, which the API made, or didn't. What it was asked before
+ * may not have it. */
 export function endChange(path: string, made: boolean) {
   const [first, ...changes] = changesTo(path);
   const said = answers.get(path)?.said;
-  set(path, { changes, said: made ? first!.make(said) : said });
+  set(path, { changes, said: made ? first!.make(said) : said, asking: undefined });
 }
 
 function drop(which: (path: string) => boolean) {
