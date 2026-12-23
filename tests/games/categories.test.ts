@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { tileText } from '../../src/games/categories/board.ts';
 import { categories, type CategoriesBoard } from '../../src/games/categories/server.ts';
 import { Played } from './day.ts';
 
@@ -17,7 +18,7 @@ const guess = (day: ReturnType<typeof start>, ...tiles: number[]) =>
 
 test('a board shows sixteen tiles and only the groups found, and scores 25 off a mistake', () => {
   const day = start();
-  expect(day.view()).toMatchObject({ turn: 0, mistakes: 0, groups: [], history: null });
+  expect(day.view()).toMatchObject({ mistakes: 0, groups: [], history: null });
   expect((day.view() as CategoriesBoard).tiles[0]).toBe('Sage');
   const missed = guess(day, 0, 1, 2, 4);
   expect(missed).toMatchObject({ oneAway: true, mistakes: 1, groups: [] });
@@ -80,4 +81,12 @@ test.each([
   [undefined],
 ])('%j is no guess', (tiles) => {
   expect(() => start().send('guess', { tiles })).toThrow('invalid_tiles');
+});
+
+test('a long word may break between its syllables, but not beside its first or last letters', () => {
+  const broken = (text: string) => tileText(text).replaceAll('\u00ad', '-');
+  expect(broken('CONGRATULATIONS')).toBe('CON-GRA-TU-LA-TIONS');
+  expect(broken('BACKGAMMON SET')).toBe('BACK-GAM-MON SET');
+  expect(broken('ELEPHANTS')).toBe('ELE-PHANTS');
+  expect(broken('CROSSING')).toBe('CROSSING');
 });

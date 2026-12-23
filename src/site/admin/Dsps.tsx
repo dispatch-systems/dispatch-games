@@ -1,0 +1,220 @@
+import { Pencil, Users, X, Check } from 'lucide-react';
+import { useState } from 'react';
+import type { AdminDsp, Mate, Overview } from '../../api.ts';
+import { ask } from '../ask.ts';
+import { showAs, useAsked } from '../asked.ts';
+import { many } from '../say.ts';
+import { Field, Form } from '../ui/Form.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+import { NewUsername, ResetLink } from './Player.tsx';
+
+export interface Looked {
+  all: Overview;
+  /** Reads all of it again. */
+  again: () => void;
+}
+
+/** The DSPs with something to answer: whether they are one, or may be called something else. */
+export const waitingOf = ({ dsps }: Overview) =>
+  dsps.filter(({ waiting, wanted }) => waiting || wanted);
+
+export function Dsps({ all, again }: Looked) {
+  const [open, setOpen] = useState<AdminDsp>();
+  const answer = (dsp: AdminDsp, changes: Partial<AdminDsp>, what: string, sent: object) => {
+    void showAs(
+      '/admin',
+      ({ dsps, ...rest }: Overview) => ({
+        ...rest,
+        dsps: dsps.map((each) => (each.id === dsp.id ? { ...each, ...changes } : each)),
+      }),
+      () => ask(`/admin/dsps/${dsp.id}/${what}`, sent),
+    );
+  };
+  const waiting = waitingOf(all);
+  return (
+    <>
+      {waiting.length > 0 && (
+        <>
+          <h2>To verify</h2>
+          <ul className="list">
+            {waiting.map((dsp) => (
+              <li key={dsp.id}>
+                <b className="code-box">{dsp.code}</b>
+                <span className="who">
+                  <strong>{dsp.name}</strong>
+                  {dsp.wanted ? (
+                    <small>
+                      Change to {dsp.wanted.code}, {dsp.wanted.name}, {dsp.wanted.station}
+                    </small>
+                  ) : (
+                    dsp.email && <small>{dsp.email}</small>
+                  )}
+                </span>
+                <span className="fact strong">{dsp.station}</span>
+                <span className="fact">{many(dsp.players, 'player')}</span>
+                <span className="acts">
+                  {[true, false].map((yes) => (
+                    <button
+                      key={String(yes)}
+                      type="button"
+                      className={yes ? 'btn slim' : 'btn second slim'}
+                      onClick={() =>
+                        dsp.wanted
+                          ? answer(dsp, { wanted: null, ...(yes && dsp.wanted) }, 'wanted', {
+                              approved: yes,
+                            })
+                          : answer(dsp, { waiting: false, verified: yes }, 'verified', {
+                              verified: yes,
+                            })
+                      }
+                    >
+                      {yes ? (dsp.wanted ? 'Approve' : 'Verify') : 'Decline'}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>All DSPs</h2>
+      <ul className="list">
+        {all.dsps.map((dsp) => (
+          <li key={dsp.id}>
+            <b className="code-box">{dsp.code}</b>
+            <span className="who">
+              <strong>{dsp.name}</strong>
+              {dsp.email && <small>{dsp.email}</small>}
+            </span>
+            <span className="fact strong">{dsp.station}</span>
+            <span className="fact">{many(dsp.players, 'player')}</span>
+            <span className={dsp.verified ? 'tag ok' : 'tag'}>
+              {dsp.verified ? 'Verified' : 'Not verified'}
+            </span>
+            <button type="button" className="btn second slim" onClick={() => setOpen(dsp)}>
+              Manage
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <ManageDsp
+          dsp={open}
+          close={() => setOpen(undefined)}
+          again={again}
+          verify={(verified) => {
+            answer(open, { verified, waiting: false, wanted: null }, 'verified', { verified });
+            setOpen(undefined);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ManageDsp({
+  dsp,
+  close,
+  again,
+  verify,
+}: {
+  dsp: AdminDsp;
+  close: () => void;
+  again: () => void;
+  verify: (verified: boolean) => void;
+}) {
+  const [doing, setDoing] = useState<'players' | 'code'>();
+  if (doing === 'players') return <PlayersOf dsp={dsp} close={close} />;
+  if (doing === 'code')
+    return (
+      <Sheet title="Change short code" close={close}>
+        <Form
+          action="Save"
+          send={async (said) => {
+            await ask(`/admin/dsps/${dsp.id}/code`, said);
+            again();
+            close();
+          }}
+        >
+          <Field
+            label="Short code"
+            name="code"
+            defaultValue={dsp.code}
+            maxLength={16}
+            className="upper"
+            autoCapitalize="characters"
+          />
+        </Form>
+      </Sheet>
+    );
+  return (
+    <Sheet title={dsp.name} close={close}>
+      <div className="menu">
+        <button type="button" onClick={() => setDoing('players')}>
+          <Users size={20} />
+          Players
+        </button>
+        <button type="button" onClick={() => setDoing('code')}>
+          <Pencil size={20} />
+          Change short code
+        </button>
+        {dsp.verified ? (
+          <button type="button" className="danger" onClick={() => verify(false)}>
+            <X size={20} />
+            Unverify
+          </button>
+        ) : (
+          <button type="button" onClick={() => verify(true)}>
+            <Check size={20} />
+            Verify
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Everyone at a DSP, to change a username or let someone set a password. */
+function PlayersOf({ dsp, close }: { dsp: AdminDsp; close: () => void }) {
+  const { answer, again } = useAsked<{ players: Mate[] }>(`/admin/dsps/${dsp.id}/players`);
+  const [doing, setDoing] = useState<{ mate: Mate; what: 'username' | 'reset' }>();
+  if (doing?.what === 'reset')
+    return <ResetLink id={doing.mate.id} username={doing.mate.username} close={close} />;
+  if (doing)
+    return (
+      <NewUsername
+        id={doing.mate.id}
+        username={doing.mate.username}
+        close={() => setDoing(undefined)}
+        done={again}
+      />
+    );
+  return (
+    <Sheet title={dsp.name} close={close}>
+      <ul className="list mates">
+        {answer?.players.map((mate) => (
+          <li key={mate.id}>
+            <span className="who">
+              <strong>{mate.username}</strong>
+              <small>{`${mate.first} ${mate.last}`.trim()}</small>
+            </span>
+            <button
+              type="button"
+              className="link"
+              onClick={() => setDoing({ mate, what: 'username' })}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              className="link"
+              onClick={() => setDoing({ mate, what: 'reset' })}
+            >
+              Reset
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}

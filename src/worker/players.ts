@@ -1,29 +1,19 @@
+import type { Dsp, Mate, Player, Players } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { coded, doubt, named, sure } from './accounts.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
-import type { Player } from './session.ts';
 import { digest, short } from './tokens.ts';
 
 /** How long a reset link works. */
 const RESET_LASTS = 24 * 60 * 60_000;
-
-/** Someone at a DSP, as its owner and managers see them. */
-export interface Listed {
-  id: number;
-  username: string;
-  first: string;
-  last: string;
-  role: Player['role'];
-  joined: number;
-}
 
 const only = (player: Player, ...roles: Player['role'][]) => {
   if (!roles.includes(player.role)) throw new Fault('forbidden', 403);
 };
 
 /** Everyone at the DSP, what is waiting on the platform owner, and the end of its invite link. */
-export async function players(db: D1Database, player: Player) {
+export async function players(db: D1Database, player: Player): Promise<Players> {
   only(player, 'owner', 'manager');
   const [mates, dsp] = await db.batch([
     db
@@ -36,9 +26,9 @@ export async function players(db: D1Database, player: Player) {
   ]);
   const { invite, wanted } = dsp!.results[0] as { invite: string; wanted: string | null };
   return {
-    players: mates!.results as Listed[],
+    players: mates!.results as unknown as Mate[],
     invite,
-    wanted: wanted ? (JSON.parse(wanted) as object) : null,
+    wanted: wanted ? (JSON.parse(wanted) as Dsp) : null,
   };
 }
 

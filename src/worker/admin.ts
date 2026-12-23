@@ -1,3 +1,4 @@
+import type { AdminDsp, Dsp, Overview, Player, Report } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import { coded } from './accounts.ts';
@@ -5,7 +6,7 @@ import { dayAt } from './clock.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { players, renamePlayer, resetLink } from './players.ts';
-import { cookie, held, type Player } from './session.ts';
+import { cookie, held } from './session.ts';
 import { OVERALL } from './team.ts';
 import { digest, token } from './tokens.ts';
 
@@ -28,7 +29,7 @@ export async function open(db: D1Database, sent: Sent, now: number) {
       )
       .bind(await digest(value), now + LASTS),
   ]);
-  if (!opened!.meta.changes) throw new Fault('signed_out', 401);
+  if (!opened!.meta.changes) throw new Fault('not_admin', 401);
   return cookie(COOKIE, value, LASTS / 1000);
 }
 
@@ -38,7 +39,7 @@ export async function only(db: D1Database, request: Request, now: number) {
     .prepare("SELECT 1 FROM admins WHERE token=? AND kind='session' AND expires_at>?")
     .bind(await digest(held(request, COOKIE) ?? ''), now)
     .first();
-  if (!row) throw new Fault('signed_out', 401);
+  if (!row) throw new Fault('not_admin', 401);
 }
 
 /** A DSP as its owner has it, for what the platform owner does as they would. */
@@ -62,40 +63,7 @@ async function ownerOver(db: D1Database, player: unknown) {
   return ownerOf(db, row.dsp);
 }
 
-/** A DSP, as the platform owner sees it. */
-export interface Listed {
-  id: number;
-  code: string;
-  name: string;
-  station: string;
-  verified: boolean;
-  /** Up to be verified: it has the players, and nobody has declined it. */
-  waiting: boolean;
-  /** What a verified one asks to be called. */
-  wanted: { code: string; name: string; station: string } | null;
-  /** Its owner's address, where they gave one. */
-  email: string | null;
-  players: number;
-}
-/** Something to look at. Without a `username` it is about the DSP. */
-export interface Report {
-  id: number;
-  kind: 'username' | 'scores' | 'dsp';
-  dsp: { id: number; code: string; name: string };
-  player: number | null;
-  username: string | null;
-  /** The game, or the address of who says the DSP is theirs. */
-  detail: string;
-  /** For `scores`, how many days in a row were perfect. */
-  days: number | null;
-}
 /** Everything the platform owner looks after. */
-export interface Overview {
-  dsps: Listed[];
-  games: { game: string; shown: boolean; played: number; left: number | null }[];
-  reports: Report[];
-}
-
 export async function overview(db: D1Database, now: number): Promise<Overview> {
   const [dsps, hidden, played, left, reports] = await db.batch([
     db.prepare(
@@ -132,7 +100,7 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
       ...dsp,
       verified: !!verified,
       waiting: !verified && declined === null && dsp.players >= ENOUGH,
-      wanted: wanted ? (JSON.parse(wanted) as Listed['wanted']) : null,
+      wanted: wanted ? (JSON.parse(wanted) as Dsp) : null,
     })),
     games: Object.entries(DAILY).map(([game, { once }]) => ({
       game,
@@ -146,7 +114,7 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
     })),
   };
 }
-type DspRow = Omit<Listed, 'verified' | 'waiting' | 'wanted'> & {
+type DspRow = Omit<AdminDsp, 'verified' | 'waiting' | 'wanted'> & {
   verified: number;
   declined: number | null;
   wanted: string | null;

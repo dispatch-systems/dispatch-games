@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Overview } from '../../src/worker/admin.ts';
+import type { Overview } from '../../src/api.ts';
 import { move } from '../../src/worker/plays.ts';
 import { digest } from '../../src/worker/tokens.ts';
 import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
@@ -38,7 +38,7 @@ const points = async (browser: Browser, address: string) =>
 test('the platform owner is let in by a link that works once, for half a day', async () => {
   const { players } = await dspWith(1);
   for (const browser of [new Browser(), players[0]!]) {
-    expect(await browser.get('/api/admin')).toMatchObject({ status: 401 });
+    expect(await browser.get('/api/admin')).toMatchObject({ status: 401, error: 'not_admin' });
     expect(await browser.post('/api/admin/games/wordy', { shown: false })).toMatchObject({
       status: 401,
     });

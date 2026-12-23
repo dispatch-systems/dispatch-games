@@ -15,7 +15,15 @@ const TAKEN = new Set([
   'api',
   'assets',
   'claim',
+  'forgot',
+  'games',
+  'help',
   'join',
+  'leaderboards',
+  'players',
+  'poster',
+  'privacy',
+  'profile',
   'r',
   'signin',
   ...Object.keys(DAILY),
@@ -53,7 +61,7 @@ export const personName = (from: Said, name: 'first' | 'last') =>
 export function password(from: Said, name = 'password') {
   const value = from[name];
   if (typeof value !== 'string' || value.length < 8 || value.length > 100)
-    throw new Fault('invalid_password', 422);
+    throw new Fault(`invalid_${name}`, 422);
   return value;
 }
 
@@ -62,7 +70,7 @@ export const email = (from: Said) =>
 
 export function code(from: Said) {
   const value = said(from, 'code', /^[a-z0-9]{2,16}$/i).toUpperCase();
-  if (TAKEN.has(value.toLowerCase())) throw new Fault('code_taken', 409);
+  if (TAKEN.has(value.toLowerCase())) throw new Fault('bad_code', 422);
   return value;
 }
 

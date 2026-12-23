@@ -1,0 +1,19 @@
+.app > .profile {
+  max-width: 1100px;
+}
+
+.profile > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 64px;
+  margin-top: 30px;
+}
+
+@media (max-width: 720px) {
+  .profile > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+    margin-top: 20px;
+  }
+}

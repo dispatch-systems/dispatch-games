@@ -1,0 +1,90 @@
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import type { Leaderboard } from '../../api.ts';
+import { useAsked } from '../asked.ts';
+import { useToday } from '../session.ts';
+import { Choice } from '../ui/Choice.tsx';
+import { Page } from '../ui/Page.tsx';
+import { Retry } from '../ui/Unreachable.tsx';
+import { Standings } from '../ui/Standings.tsx';
+import { daily } from './Home.tsx';
+import './boards.css';
+
+const WHO = [
+  ['dsp', 'My DSP'],
+  ['station', 'My Station'],
+  ['all', 'All DSPs'],
+  ['teams', 'DSP vs DSP'],
+] as const;
+const PERIODS = [
+  ['today', 'Today'],
+  ['month', 'This month'],
+  ['all', 'All time'],
+] as const;
+
+type Asked = { who: (typeof WHO)[number][0]; game: string; period: (typeof PERIODS)[number][0] };
+/** The board last looked at, for whoever comes back to it. */
+let last: Asked = { who: 'dsp', game: 'overall', period: 'today' };
+/** Has a game's own board shown next. */
+export const lookAt = (game: string) => (last = { ...last, game, period: 'today' });
+
+export function Boards() {
+  const today = useToday();
+  const [asked, setAsked] = useState(last);
+  const [seen, setSeen] = useState<{ board: Leaderboard; without: string }>();
+  const { who, game, period } = asked;
+  // The API makes each again once a minute.
+  const { answer, failed, again } = useAsked<Leaderboard>(
+    `/boards/${who}/${game}/${period}`,
+    60_000,
+  );
+  const ask = (change: Partial<Asked>) => setAsked((last = { ...asked, ...change }));
+
+  // The one before stays up until this one is here.
+  if (answer && answer !== seen?.board)
+    setSeen({
+      board: answer,
+      without: who === 'dsp' || today.me.dsp.verified ? unscored(answer) : 'Not verified',
+    });
+
+  return (
+    <Page at="/leaderboards" className="boards">
+      <h1>Leaderboards</h1>
+      <div className="picks">
+        <Choice label="Who" value={who} options={WHO} choose={(who) => ask({ who })} />
+        <div>
+          <label className="select">
+            <select
+              aria-label="Game"
+              value={game}
+              onChange={(event) => ask({ game: event.target.value })}
+            >
+              <option value="overall">Overall</option>
+              {daily(today).map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={18} />
+          </label>
+          <Choice
+            label="Period"
+            value={period}
+            options={PERIODS}
+            choose={(period) => ask({ period })}
+          />
+        </div>
+      </div>
+      {failed ? (
+        <Retry again={again} />
+      ) : (
+        seen && <Standings {...seen.board} without={seen.without} />
+      )}
+    </Page>
+  );
+}
+
+/** What is said of someone verified with no points: how near their DSP is to having some. */
+const unscored = ({ mine }: Leaderboard) =>
+  mine?.scored === undefined ? 'No score' : `${mine.scored} of 5 players`;

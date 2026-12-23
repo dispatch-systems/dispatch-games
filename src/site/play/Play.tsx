@@ -1,0 +1,172 @@
+import { ChartNoAxesColumn, ChevronLeft, CircleHelp, Contrast, Trophy } from 'lucide-react';
+import { use, useState, type ReactNode } from 'react';
+import type { Board, Moved, Today } from '../../api.ts';
+import { GAMES, type Game } from '../../games/index.ts';
+import { Refusal } from '../ask.ts';
+import { keep, recall } from '../kept.ts';
+import { lookAt } from '../pages/Boards.tsx';
+import { Elsewhere, go, Link } from '../route.tsx';
+import { askAs, load, take, useToday } from '../session.ts';
+import { Page } from '../ui/Page.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+import { Result } from './Result.tsx';
+import { screensOf } from './screens.ts';
+import { ShareSheet } from './ShareSheet.tsx';
+import { Statistics } from './Statistics.tsx';
+import './play.css';
+
+/** The refusals that aren't the game's own: the board is behind, or the day is over. */
+const BEHIND = ['moved', 'no_game_today'];
+
+/** A game's page. */
+export function Play({ id }: { id: string }) {
+  const board = useToday().games[id];
+  const game = GAMES.find((each) => each.id === id)!;
+  // It may be hidden, or have nothing to draw a day from.
+  if (!board) return <Elsewhere to="/" />;
+  // A new day is a new game.
+  return <Day key={board.day} game={game} board={board} />;
+}
+
+type Open = 'guide' | 'statistics' | 'share';
+
+function Day({ game, board }: { game: Game; board: Board }) {
+  const { id, name } = game;
+  const screens = use(screensOf(id));
+  const { Play, Review, HowToPlay } = screens;
+  const [seeing, setSeeing] = useState(false);
+  const [unsent, setUnsent] = useState(false);
+  const [contrast, setContrast] = useState(() => !!recall<boolean>(`contrast ${id}`));
+  // How to play shows by itself to someone who never has.
+  const isNew = !board.record.played && !recall(`guided ${id}`);
+  const [open, setOpen] = useState<Open | undefined>(isNew ? 'guide' : undefined);
+  const close = () => {
+    if (open === 'guide') keep(`guided ${id}`, true);
+    setOpen(undefined);
+  };
+
+  async function send(move: string, said: object = {}) {
+    setUnsent(false);
+    const { day, turn } = board;
+    let next: Board | undefined;
+    try {
+      const moved = await askAs<Moved>(`/games/${id}/${move}`, { day, turn, ...said });
+      // Its last move is seen before what the day came to.
+      if (moved.team) setSeeing(true);
+      take(id, moved);
+      next = moved.board;
+    } catch (failure) {
+      if (failure instanceof Refusal && !BEHIND.includes(failure.code)) throw failure;
+      // It may have been kept with its answer lost, or another tab be ahead: the day as it now
+      // is says. One that is over goes on to what it came to.
+      const now = await load().catch((): Today | undefined => undefined);
+      const found = now?.games[id];
+      if (found?.day === day && found.turn > turn) next = found;
+      else setUnsent(true);
+    }
+    return next;
+  }
+
+  const given = { board, send, contrast };
+  const playing = !board.result || seeing;
+  return (
+    <Page at="/" className="play">
+      <header>
+        <Link className="btn second slim" to="/">
+          <ChevronLeft size={18} />
+          <span>Games</span>
+        </Link>
+        <h1>{name}</h1>
+        <div>
+          {screens.contrasts && (
+            <Tool
+              name="High contrast"
+              pressed={contrast}
+              press={() => {
+                setContrast(!contrast);
+                keep(`contrast ${id}`, !contrast);
+              }}
+            >
+              <Contrast size={18} />
+            </Tool>
+          )}
+          <Tool name="Statistics" press={() => setOpen('statistics')}>
+            <ChartNoAxesColumn size={18} />
+          </Tool>
+          <Tool name="How to play" press={() => setOpen('guide')}>
+            <CircleHelp size={18} />
+          </Tool>
+          <Tool
+            name="Leaderboard"
+            press={() => {
+              lookAt(id);
+              go('/leaderboards');
+            }}
+          >
+            <Trophy size={18} />
+          </Tool>
+        </div>
+      </header>
+      {playing ? (
+        <div className="stage">
+          <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
+          {unsent && (
+            <p className="error" role="alert">
+              Couldn’t connect. Try again.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="over">
+          <section className="review" style={{ background: game.color }}>
+            <Review {...given} />
+          </section>
+          <Result game={game} board={board} share={() => setOpen('share')} />
+        </div>
+      )}
+      {open === 'guide' && (
+        <Sheet title="How to play" close={close}>
+          <HowToPlay contrast={contrast} />
+          <button type="button" className="btn" onClick={close}>
+            {playing ? 'Play' : 'OK'}
+          </button>
+        </Sheet>
+      )}
+      {open === 'statistics' && (
+        <Sheet title="Statistics" close={close}>
+          <Statistics record={board.record} rows={screens.statistics?.(board.record)} />
+        </Sheet>
+      )}
+      {open === 'share' && (
+        <ShareSheet game={game} shared={screens.share(board, contrast)} close={close} />
+      )}
+    </Page>
+  );
+}
+
+/** One of the buttons over a game, by its name where there is room. */
+const Tool = ({
+  name,
+  press,
+  pressed,
+  children,
+}: {
+  name: string;
+  press: () => void;
+  pressed?: boolean;
+  children: ReactNode;
+}) => (
+  <button
+    type="button"
+    className="btn second slim"
+    aria-label={name}
+    aria-pressed={pressed}
+    title={name}
+    // The keyboard stays with the game.
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={press}
+  >
+    {children}
+    <span>{name}</span>
+  </button>
+);

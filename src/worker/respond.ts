@@ -3,12 +3,12 @@ import { Fault } from './fault.ts';
 /** The most a request may say. The longest move says far less. */
 const MOST = 4096;
 
-export function json(value: unknown, { status = 200, cookie = '' } = {}) {
+export function json(value: unknown, { status = 200, cookies = [] as string[] } = {}) {
   const headers = new Headers({
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
   });
-  if (cookie) headers.set('set-cookie', cookie);
+  for (const cookie of cookies) headers.append('set-cookie', cookie);
   return Response.json(value, { status, headers });
 }
 

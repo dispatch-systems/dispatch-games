@@ -1,0 +1,88 @@
+import { Check, QrCode } from 'lucide-react';
+import { useState } from 'react';
+import type { Mate, Players as Everyone } from '../../api.ts';
+import { useAsked } from '../asked.ts';
+import { Elsewhere } from '../route.tsx';
+import { many, on } from '../say.ts';
+import { useToday } from '../session.ts';
+import { Page } from '../ui/Page.tsx';
+import { Retry } from '../ui/Unreachable.tsx';
+import { EditDsp } from './players/EditDsp.tsx';
+import { InviteSheet } from './players/InviteSheet.tsx';
+import { Manage } from './players/Manage.tsx';
+import './players.css';
+
+export const ROLES = { owner: 'Owner', manager: 'Manager', player: '' };
+
+/** Everyone at the DSP, for its owner and managers to look after. */
+export default function Players() {
+  const { me } = useToday();
+  const [open, setOpen] = useState<'invite' | 'edit' | Mate>();
+  const { answer, failed, again } = useAsked<Everyone>('/players');
+  if (me.role === 'player') return <Elsewhere to="/" />;
+
+  const close = () => setOpen(undefined);
+  const mayManage = ({ id, role }: Mate) =>
+    id !== me.id && (me.role === 'owner' || role === 'player');
+  return (
+    <Page at="/players" className="players">
+      <div className="top">
+        <div>
+          <h1>{me.dsp.name}</h1>
+          <p className="facts">
+            <b>{me.dsp.code}</b>
+            <b>{me.dsp.station}</b>
+            {me.dsp.verified ? (
+              <span className="tag ok">
+                <Check size={15} />
+                Verified
+              </span>
+            ) : (
+              <span className="tag">Not verified</span>
+            )}
+            {answer?.wanted && <span className="tag">Changes waiting</span>}
+          </p>
+        </div>
+        <div className="acts">
+          <button type="button" className="btn" onClick={() => setOpen('invite')}>
+            <QrCode size={18} />
+            Invite
+          </button>
+          {me.role === 'owner' && (
+            <button type="button" className="btn second" onClick={() => setOpen('edit')}>
+              Edit DSP
+            </button>
+          )}
+        </div>
+      </div>
+      {failed && <Retry again={again} />}
+      {answer && (
+        <>
+          <h2>{many(answer.players.length, 'player')}</h2>
+          <ul className="list">
+            {answer.players.map((mate) => (
+              <li key={mate.id}>
+                <span className="who">
+                  <strong>{mate.username}</strong>
+                  {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
+                </span>
+                <span className="fact strong">{ROLES[mate.role]}</span>
+                <span className="fact joined">Joined {on(mate.joined)}</span>
+                {mayManage(mate) ? (
+                  <button type="button" className="btn second slim" onClick={() => setOpen(mate)}>
+                    Manage
+                  </button>
+                ) : (
+                  <i className="slim" />
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {answer && open === 'invite' && <InviteSheet everyone={answer} close={close} />}
+      {answer && open === 'edit' && <EditDsp everyone={answer} close={close} />}
+      {typeof open === 'object' && <Manage mate={open} close={close} />}
+    </Page>
+  );
+}

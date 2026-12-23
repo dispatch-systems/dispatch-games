@@ -21,9 +21,11 @@ Node 26 (`.node-version`), then:
 
 ```sh
 npm ci
-npm run dev     # the site on this machine, with a database of its own
+npm run dev     # the site on this machine, with DSPs and players made up for it
 npm run check   # everything a pull request has to pass
 ```
+
+`npm run dev` prints how to sign in, and a link to `/admin`.
 
 A change is a pull request into `dev`, squashed. `dev` is the test site and `main` the live one,
 and a release is `dev` merged into `main`. Cloudflare builds and deploys each as it changes.
@@ -35,6 +37,12 @@ A migration that has been deployed is never edited: a change to a table is a new
 Its folder has `rules.ts`, or files like it, which the page and the server may both use, and
 `server.ts`, which only the server does: it makes a day, takes a player's moves and says what they
 may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
+
+`screens.tsx` is what the site shows of it (`src/games/screens.ts`): the day while it is played and
+once it is over, how to play, and what is shared. The site has the rest of a game's page, which is
+the same for each: its buttons, statistics, result and places. A game is loaded when it is opened,
+and is given the room that is left on the page, which it sizes itself by. What more than one game
+draws is in `src/games/shared/`.
 
 A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
 from the list items used least.
@@ -59,8 +67,9 @@ prints a link that lets them in once.
 
 ## What a visit costs
 
-Files are free to serve and the API is not, so a game asks the server only for what it can't know.
-`npm run sizes` holds the first visit to 90 KB.
+Files are free to serve and the API is not, so a game asks the server only for what it can't know,
+and the site keeps what it was told. A test holds the longest day of every daily game to 40
+requests, and `npm run sizes` the first visit to 90 KB.
 
 ## The lists
 

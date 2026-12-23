@@ -20,7 +20,6 @@ type Day = { groups: Group[]; order: number[] };
  * group, and a group comes once it is found or the day is over. */
 export interface CategoriesBoard {
   tiles: string[];
-  turn: number;
   mistakes: number;
   oneAway: boolean;
   lastGuess: number[] | null;
@@ -61,7 +60,6 @@ export const categories: Daily<Day, Play> = {
     const shown = [0, 1, 2, 3].filter((level) => over && !play.solved.includes(level));
     return {
       tiles: order.map((tile) => groups[groupOf(tile)]!.words[tile % GROUPS]!),
-      turn: play.guesses.length,
       mistakes: mistakes(play),
       oneAway: oneAway(play),
       lastGuess: play.guesses.at(-1)?.map((tile) => order.indexOf(tile)) ?? null,

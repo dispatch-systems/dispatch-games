@@ -1,0 +1,56 @@
+import type { Leaderboard, Row } from '../../api.ts';
+import { num } from '../say.ts';
+import './standings.css';
+
+/** Who comes where: the first three on a podium, and the rest under it. */
+export function Standings({
+  rows,
+  mine,
+  without = '',
+}: Leaderboard & {
+  /** What `mine` shows where it has no points. */
+  without?: string;
+}) {
+  const podium = rows.length > 2;
+  return (
+    <div className="standings">
+      {podium && (
+        <ol className="podium">
+          {[1, 0, 2].map((at) => (
+            <Step key={at} at={at} row={rows[at]!} />
+          ))}
+        </ol>
+      )}
+      <ol>
+        {(podium ? rows.slice(3) : rows).map((row, i) => (
+          <Line key={i} row={row} points={num(row.points)} />
+        ))}
+        {mine && (
+          <Line row={mine} points={mine.points === undefined ? without : num(mine.points)} />
+        )}
+      </ol>
+      {!rows.length && !mine && <p className="dim">No scores yet</p>}
+    </div>
+  );
+}
+
+const Step = ({ at, row }: { at: number; row: Row }) => (
+  <li className={`step at-${at} ${row.me ? 'me' : ''}`}>
+    <strong>{row.name}</strong>
+    <span>
+      <b>{row.rank}</b>
+      <i>{num(row.points)}</i>
+    </span>
+  </li>
+);
+
+const Line = ({ row, points }: { row: Partial<Row>; points: string }) => (
+  <li className={row.me ? 'me' : undefined}>
+    <b className="rank">{row.rank}</b>
+    <span className="who">
+      <strong>{row.name}</strong>
+      {row.sub && <small>{row.sub}</small>}
+    </span>
+    <b className="points">{points}</b>
+  </li>
+);

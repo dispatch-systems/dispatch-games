@@ -1,44 +1,11 @@
+import type { Board, Moved, Places, Player, Today } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
-import { places, type Places } from './boards.ts';
+import { places } from './boards.ts';
 import { dayAt, daysFrom, endOf, periodsOf } from './clock.ts';
 import { daysOn, type Day } from './days.ts';
 import { Fault } from './fault.ts';
-import type { Player } from './session.ts';
-import { OVERALL, rows, team, type Row } from './team.ts';
-
-/** How a finished day went. */
-export interface Result {
-  points: number;
-  /** `points` out of 100, as Overall counts them. */
-  share: number;
-  /** Their place that day in their own DSP, unless their scores were removed since. */
-  rank: number | null;
-  /** The same among other DSPs' players, for a verified one's. */
-  places: Places | null;
-}
-
-/** A player's record in a game, over every day they have played. */
-export interface Standing {
-  played: number;
-  streak: number;
-  bestStreak: number;
-  points: number;
-  /** What else the game counts. */
-  totals: Record<string, number>;
-}
-
-/** A player's day of one game, with what the game itself shows of it. */
-export interface Board {
-  day: string;
-  number: number;
-  /** When the day ends, in Unix milliseconds. */
-  resetsAt: number;
-  /** In percent: 0 before their first turn, and 100 once their day is over. */
-  progress: number;
-  result: Result | null;
-  record: Standing;
-}
+import { OVERALL, rows, team } from './team.ts';
 
 /** How many days in a row of the highest score there is are looked at. */
 const PERFECT = 3;
@@ -94,6 +61,7 @@ function board({ game, day, given, play, kept, places }: Shown): Board {
     day,
     number: given.number,
     resetsAt: endOf(day),
+    turn: rules.turn(play),
     // A day begun shows that it is, as Vault's does with only a hint taken.
     progress: points !== null ? 100 : rules.turn(play) ? Math.min(99, Math.max(1, part)) : 0,
     result:
@@ -117,7 +85,7 @@ function board({ game, day, given, play, kept, places }: Shown): Board {
 }
 
 /** The player's day so far in every daily game, and how their DSP's is going. */
-export async function today(db: D1Database, player: Player, now: number) {
+export async function today(db: D1Database, player: Player, now: number): Promise<Today> {
   const day = dayAt(now);
   const [days, [plays, kept, mates, hidden]] = await Promise.all([
     daysOn(db, day),
@@ -147,6 +115,7 @@ export async function today(db: D1Database, player: Player, now: number) {
       return [game, board({ game, day, given, play, kept: record, places: placed[game] })];
     });
   return {
+    me: player,
     games: Object.fromEntries(boards) as Record<string, Board>,
     team: rows(mates!),
   };
@@ -161,7 +130,7 @@ export async function move(
   { game, name }: { game: string; name: string },
   sent: Sent,
   now: number,
-): Promise<{ board: Board; team?: Row[] }> {
+): Promise<Moved> {
   const rules = DAILY[game]!;
   const day = dayAt(now);
   const [days, [plays, kept, hidden]] = await Promise.all([

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { score } from '../../src/games/huey/color.ts';
 import { pick } from '../../src/games/huey/palette.ts';
 import { huey, type HueyBoard } from '../../src/games/huey/server.ts';
+import { atPoint, fromHex, hex, marker } from '../../src/games/huey/wheel.ts';
 import { drawing, Played } from './day.ts';
 
 test.each([
@@ -86,4 +87,29 @@ test('a wrong name is reported once its round is played, and only once', () => {
 
 test.each(['FFF', '#FFFFFF', 'GGGGGG', 0xffffff, undefined])('%s is no color', (hex) => {
   expect(() => new Played(huey, { colors }).send('guess', { hex })).toThrow('invalid');
+});
+
+test('the shade under the pointer is the one picked, also past the rim', () => {
+  for (let i = 0; i < 500; i++) {
+    const [x, y] = [Math.random() * 4 - 2, Math.random() * 4 - 2];
+    const dot = marker(atPoint(x, y, 0));
+    const past = Math.max(1, Math.hypot(x, y));
+    expect(Math.hypot(dot.x - x / past, dot.y - y / past)).toBeLessThan(1e-10);
+  }
+  expect(hex(atPoint(0, 0, 90), 100)).toBe('FFFFFF');
+  expect(hex(atPoint(0, -1, 0), 100)).toBe('FF00FF');
+  expect(hex(atPoint(0, 0.5, 0), 50)).toBe('408040');
+  expect(hex(atPoint(1, 1, 0), 0)).toBe('000000');
+});
+
+test('every color can be picked exactly', () => {
+  const before = { hue: 15, saturation: 0.75 };
+  for (let color = 0; color <= 0xffffff; color += 4099) {
+    const target = color.toString(16).padStart(6, '0').toUpperCase();
+    const { brightness, ...tint } = fromHex(target, before)!;
+    const dot = marker(tint);
+    expect(hex(atPoint(dot.x, dot.y, before.hue), brightness)).toBe(target);
+  }
+  expect(fromHex('#000000', before)).toEqual({ ...before, brightness: 0 });
+  expect(fromHex('ffffff', before)).toEqual({ hue: 15, saturation: 0, brightness: 100 });
 });

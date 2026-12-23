@@ -24,3 +24,6 @@ export const GAMES: readonly Game[] = [
   { id: 'slice', name: 'Slice', color: '#ff6f59', cover: slice },
   { id: 'pin_city', name: 'Pin City', color: '#0f7f5a', cover: pinCity },
 ];
+
+/** The address a game is played at. */
+export const addressOf = ({ id }: Game) => `/${id.replaceAll('_', '-')}`;

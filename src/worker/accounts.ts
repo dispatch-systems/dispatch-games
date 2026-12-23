@@ -1,9 +1,10 @@
+import type { Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { lock, unlocks } from './passwords.ts';
-import type { Known, Player } from './session.ts';
+import type { Known } from './session.ts';
 import { digest, short } from './tokens.ts';
 
 const MINUTE = 60_000;
@@ -139,10 +140,23 @@ export async function join(db: D1Database, sent: Sent, now: number): Promise<Kno
   return { id, password };
 }
 
+const dspSaid = (sent: Sent) => ({
+  code: names.code(sent),
+  name: names.dspName(sent),
+  station: names.station(sent),
+});
+
+/** Refuses what a DSP can't be called, before its owner has gone on to the rest. */
+export async function checkDsp(db: D1Database, sent: Sent) {
+  const { code } = dspSaid(sent);
+  if (await db.prepare('SELECT 1 FROM dsps WHERE code=?').bind(code).first())
+    throw new Fault('code_taken', 409);
+}
+
 /** Makes a DSP, and its owner of whoever proved an address. */
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
-  const dsp = { code: names.code(sent), name: names.dspName(sent), station: names.station(sent) };
+  const dsp = dspSaid(sent);
   const { username, first, last, password } = await person(sent);
   const pass = await digest(String(sent.pass));
   const invite = short(6);

@@ -1,0 +1,476 @@
+/* A paint chip beside the wheel, and above it where there is room for only one column. */
+.huey {
+  --wheel: min(38cqw, 100cqh - 175px, 440px);
+  --apart: clamp(42px, 7cqw, 96px);
+  display: grid;
+  align-items: safe center;
+  height: 100%;
+  overflow: auto;
+}
+
+.huey > div {
+  width: min(100%, 2 * var(--wheel) + var(--apart));
+  min-width: min(100%, 560px);
+  margin: auto;
+}
+
+.huey .progress {
+  margin-bottom: clamp(20px, 5cqh, 48px);
+}
+
+.huey .mix {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4cqh, 32px) var(--apart);
+}
+
+.huey .picker {
+  grid-row: span 2;
+  min-width: 0;
+}
+
+.huey .wheel {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.huey .wheel:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 5px;
+}
+
+.wheel canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.huey .pin {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 1px 6px #1117,
+    0 0 0 1.5px #1119,
+    inset 0 0 0 1px #1115;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+/* The wheel's own controls, for a keyboard or a screen reader. */
+.huey .axis {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.huey .light {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(10px, 3cqh, 22px);
+  color: var(--dim);
+}
+
+.huey .light input {
+  --thumb: 28px;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.huey .light input::-webkit-slider-runnable-track {
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg in srgb, black 14px, var(--bright) calc(100% - 14px));
+}
+
+.huey .light input::-moz-range-track {
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg in srgb, black 14px, var(--bright) calc(100% - 14px));
+}
+
+.huey .light input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: -6px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 1px 5px #1115,
+    0 0 0 1px #1112;
+}
+
+.huey .light input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 1px 5px #1115,
+    0 0 0 1px #1112;
+}
+
+.chip {
+  padding: 9px;
+  border-radius: 16px;
+  background: #fff;
+  color: #15151d;
+  box-shadow:
+    0 0 0 1px #0000000f,
+    0 10px 20px -8px #19213830;
+}
+
+.chip > div:first-child {
+  aspect-ratio: 1.34;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #0000000d;
+}
+
+/* The chip is the first of a few. */
+.huey .chips {
+  position: relative;
+  isolation: isolate;
+  margin: 0 7px;
+}
+
+.huey .chips::before,
+.huey .chips::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 2px 0 3px;
+  border-radius: 16px;
+  background: #f0eef6;
+  box-shadow: 0 0 0 1px #0000000f;
+  rotate: -6deg;
+}
+
+.huey .chips::after {
+  background: #f8f7fb;
+  rotate: 5deg;
+}
+
+.huey .chip > div:last-child {
+  padding: clamp(10px, 1.6cqw, 20px) 10px 9px;
+}
+
+.huey h2 {
+  margin: 0;
+  font-size: clamp(23px, 3.2cqw, 34px);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.huey code,
+.palette code {
+  color: var(--dim);
+  font:
+    500 13px ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+}
+
+.huey .hex {
+  width: 9ch;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #5b5c68;
+  font:
+    500 14px ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+}
+
+/* How a round went. */
+.compared {
+  display: grid;
+  justify-items: center;
+  gap: clamp(14px, 4cqh, 30px);
+  text-align: center;
+}
+
+.compared > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: min(100%, 560px);
+}
+
+.compared > div > div {
+  display: grid;
+  gap: 2px;
+}
+
+.compared > div > div > div {
+  height: clamp(90px, 28cqh, 240px);
+  margin-bottom: 10px;
+  border-radius: 28px 6px 6px 28px;
+}
+
+.compared > div > div:last-child > div {
+  border-radius: 6px 28px 28px 6px;
+}
+
+.compared p {
+  font-size: clamp(56px, 12cqh, 92px);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+.compared small {
+  color: var(--dim);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.compared .btn {
+  width: min(100%, 320px);
+}
+
+.compared .report {
+  margin-top: calc(6px - clamp(14px, 4cqh, 30px));
+}
+
+.report {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@container (max-width: 590px) {
+  .huey > div {
+    width: min(100%, 380px);
+    min-width: 0;
+  }
+
+  .huey .mix {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: clamp(10px, 2.5cqh, 20px);
+  }
+
+  .huey .chips {
+    order: -1;
+    margin: 0;
+  }
+
+  .huey .chips::before,
+  .huey .chips::after {
+    content: none;
+  }
+
+  .huey .chip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+  }
+
+  .huey .chip > div:first-child {
+    flex: none;
+    width: clamp(56px, 18cqw, 76px);
+    aspect-ratio: 1;
+    border-radius: 16px;
+  }
+
+  .huey .chip > div:last-child {
+    padding: 0;
+  }
+
+  .huey .hex {
+    color: var(--dim);
+  }
+
+  .huey .picker {
+    align-self: center;
+    width: min(92%, clamp(180px, 100cqh - 300px, 340px));
+  }
+}
+
+/* The day's palette. */
+.palette {
+  display: grid;
+  gap: 6px;
+}
+
+.palette > div,
+.palette > button:not(.report) {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 64px;
+  align-items: center;
+  gap: 5px 0;
+  min-width: 0;
+  padding: 9px 14px;
+  text-align: center;
+}
+
+.palette > div {
+  padding-block: 0;
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.palette > div span:first-child {
+  text-align: left;
+}
+
+.palette > div span:last-child {
+  text-align: right;
+}
+
+.palette > [aria-pressed] {
+  border-radius: 16px;
+}
+
+.palette > [aria-pressed='true'] {
+  background: #ffffff1c;
+}
+
+.palette strong {
+  padding-right: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.palette .swatches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-column: 2 / 4;
+  height: 54px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.palette b {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 5px;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.palette b svg {
+  color: #ffc63d;
+}
+
+.palette code:first-of-type {
+  grid-column: 2;
+}
+
+.palette .report {
+  justify-self: end;
+}
+
+@container (max-width: 480px) {
+  .palette > div,
+  .palette > button:not(.report) {
+    grid-template-columns: 1.35fr 1fr 1fr 50px;
+    padding: 7px 8px;
+    font-size: 14.5px;
+  }
+
+  .palette > div {
+    font-size: 12.5px;
+  }
+
+  .palette .swatches {
+    height: 44px;
+  }
+
+  .palette b {
+    font-size: 17px;
+  }
+
+  .palette code {
+    font-size: 11px;
+  }
+}
+
+.huey-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15%;
+  padding: 26px 0;
+  border-radius: var(--radius);
+  background: #182238;
+}
+
+.huey-guide > div:first-child {
+  display: grid;
+  gap: 14px;
+  width: 30%;
+}
+
+.huey-guide .wheel {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.huey-guide .wheel + div {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.huey-guide span {
+  position: absolute;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #11182785;
+  translate: -50% -50%;
+}
+
+.huey-guide .chip {
+  width: 32%;
+  padding: 7px;
+  border-radius: 12px;
+  font-weight: 750;
+  rotate: 5deg;
+}
+
+.huey-guide .chip div:last-child {
+  padding: 8px 4px 3px;
+  line-height: 1.1;
+}

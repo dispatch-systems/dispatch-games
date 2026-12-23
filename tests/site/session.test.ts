@@ -1,0 +1,330 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Board, Player, Today } from '../../src/api.ts';
+
+const NOON = Date.parse('2030-01-10T20:00:00Z');
+const MIDNIGHT = Date.parse('2030-01-11T08:00:00Z');
+
+const board = (turn: number, day = '2030-01-10'): Board => ({
+  day,
+  number: 1,
+  resetsAt: day === '2030-01-10' ? MIDNIGHT : MIDNIGHT + 86_400_000,
+  turn,
+  progress: 0,
+  result: null,
+  record: { played: 0, streak: 0, bestStreak: 0, points: 0, totals: {} },
+});
+const player = (id: number): Player => ({
+  id,
+  username: `player${id}`,
+  first: '',
+  last: '',
+  role: 'manager',
+  removed: false,
+  dsp: { id, code: `D${id}`, name: `D${id}`, station: 'DNX4', verified: true },
+});
+const day = (id: number, wordy = board(0)): Today => ({
+  me: player(id),
+  games: { wordy },
+  team: [],
+});
+
+/** What the page asked for and nothing has answered yet, and whom it was for. */
+interface Asked {
+  path: string;
+  by: string | null;
+  answer: (value: object, status?: number) => Promise<void>;
+  fail: () => Promise<void>;
+}
+let waiting: Asked[];
+function asked(path: string) {
+  const at = waiting.findIndex((each) => each.path === path);
+  if (at < 0) throw new Error(`Only ${waiting.map((each) => each.path).join() || 'nothing'} asked`);
+  return waiting.splice(at, 1)[0]!;
+}
+/** Lets all that waits for an answer hear it. */
+const heard = () => new Promise<void>((done) => setImmediate(done));
+
+const page = { cookie: '', hidden: false, addEventListener: () => undefined };
+let kept: Map<string, string>;
+/** Whose day the browser has. */
+const theirs = () => (JSON.parse(kept.get('today') ?? 'null') as Today | null)?.me.id;
+
+/** The site as it opens, in a browser someone may be signed in with. */
+async function open(cookie = 'signed-in=1') {
+  page.cookie = cookie;
+  vi.resetModules();
+  const [session, answers, shown] = await Promise.all([
+    import('../../src/site/session.ts'),
+    import('../../src/site/answers.ts'),
+    import('../../src/site/asked.ts'),
+  ]);
+  session.begin();
+  return { ...session, ...answers, ...shown };
+}
+/** The same, with a player's day on it. */
+async function openAs(id: number) {
+  const site = await open();
+  await asked('/today').answer(day(id));
+  return site;
+}
+/** What a promise fails with, by its name. */
+const failure = (promise: Promise<unknown>) =>
+  promise.then(
+    () => 'none',
+    ({ message }: Error) => message,
+  );
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOON, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  waiting = [];
+  kept = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: (name: string) => kept.get(name) ?? null,
+    setItem: (name: string, value: string) => kept.set(name, value),
+    removeItem: (name: string) => kept.delete(name),
+  });
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('location', { pathname: '/claim' });
+  vi.stubGlobal('history', {
+    replaceState: (_: null, __: string, to: string) => (location.pathname = to),
+  });
+  for (const name of ['scrollTo', 'addEventListener']) vi.stubGlobal(name, () => undefined);
+  vi.stubGlobal(
+    'fetch',
+    (url: string, init: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        waiting.push({
+          path: url.replace('/api', ''),
+          by: new Headers(init.headers).get('x-player'),
+          answer: (value, status = 200) => (resolve(Response.json(value, { status })), heard()),
+          fail: () => (reject(new TypeError('Failed to fetch')), heard()),
+        });
+      }),
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test('only a browser someone may be signed in with asks who, whatever else it forgot', async () => {
+  await open('');
+  expect(waiting).toEqual([]);
+  await openAs(1);
+  expect(theirs()).toBe(1);
+  expect(page.cookie).toBe('signed-in=1');
+  // One whose sign-in has ended asks no more.
+  await open();
+  await asked('/today').answer({ error: 'signed_out' }, 401);
+  expect(theirs()).toBeUndefined();
+  expect(page.cookie).toContain('Max-Age=0');
+});
+
+test('an answer that comes once someone else is signed in is nobody’s', async () => {
+  const site = await openAs(1);
+  const players = failure(site.askAs('/players'));
+  const boards = failure(site.askAs('/boards/all'));
+  const late = [asked('/players'), asked('/boards/all')];
+  expect(late[0]!.by).toBe('1');
+  const out = site.signOut();
+  await asked('/sign-out').answer({});
+  await out;
+  const entering = site.enter();
+  await asked('/today').answer(day(2));
+  await entering;
+  await late[0]!.answer({ players: [] });
+  await late[1]!.answer({ error: 'signed_out' }, 401);
+  expect([await players, await boards]).toEqual(['late', 'late']);
+  expect(theirs()).toBe(2);
+});
+
+test('a page of someone whom another tab signed out becomes whoever’s is signed in', async () => {
+  const site = await openAs(1);
+  const renaming = failure(site.askAs('/me', { username: 'mine' }));
+  await asked('/me').answer({ error: 'other_player' }, 409);
+  expect(await renaming).toBe('other_player');
+  const day2 = asked('/today');
+  expect(day2.by).toBeNull();
+  await day2.answer(day(2));
+  expect(theirs()).toBe(2);
+  void failure(site.askAs('/players'));
+  expect(asked('/players').by).toBe('2');
+});
+
+test('what let someone in isn’t asked for again when their day can’t be read', async () => {
+  const site = await open('');
+  const entering = failure(site.enter());
+  await asked('/today').fail();
+  expect(await entering).toBe('none');
+  // The front page asks for their day alone.
+  expect(location.pathname).toBe('/');
+  const again = site.load();
+  await asked('/today').answer(day(1));
+  await again;
+  expect(theirs()).toBe(1);
+});
+
+test('a move is shown unless the day went on without it, and none is lost to an older day', async () => {
+  const site = await openAs(1);
+  const turn = () => {
+    const { wordy } = (JSON.parse(kept.get('today')!) as Today).games;
+    return `${wordy!.day} ${wordy!.turn}`;
+  };
+  site.take('wordy', { board: board(2) });
+  site.take('wordy', { board: board(1) });
+  expect(turn()).toBe('2030-01-10 2');
+  // A day asked for before a move may be from before it.
+  const loading = site.load();
+  site.take('wordy', { board: board(3) });
+  await asked('/today').answer(day(1, board(2)));
+  await asked('/today').answer(day(1, board(3)));
+  await loading;
+  expect(turn()).toBe('2030-01-10 3');
+  // Yesterday's last answer comes after today's day.
+  const next = site.load();
+  await asked('/today').answer(day(1, board(0, '2030-01-11')));
+  await next;
+  site.take('wordy', { board: board(4), team: [] });
+  expect(turn()).toBe('2030-01-11 0');
+});
+
+test('at midnight the day is asked for until it comes, and its boards are forgotten', async () => {
+  const site = await openAs(1);
+  site.keepUp();
+  site.tell('/boards/dsp/overall/today', { rows: [] });
+  site.tell('/players', {});
+  await vi.advanceTimersByTimeAsync(MIDNIGHT - NOON);
+  await asked('/today').fail();
+  // Longer apart each time.
+  for (const wait of [30, 60, 120, 240, 480, 600, 600]) {
+    await vi.advanceTimersByTimeAsync(wait * 1000 - 1);
+    expect(waiting).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await asked('/today').fail();
+  }
+  expect(site.lastAnswer('/boards/dsp/overall/today')).toBeDefined();
+  await vi.advanceTimersByTimeAsync(600_000);
+  await asked('/today').answer(day(1, board(0, '2030-01-11')));
+  expect(site.lastAnswer('/boards/dsp/overall/today')).toBeUndefined();
+  expect(site.lastAnswer('/players')).toBeDefined();
+});
+
+/** The page of a DSP's players, whose roles are changed as an owner would. */
+function roles(site: Awaited<ReturnType<typeof open>>, path = '/players') {
+  type Roles = Record<string, string>;
+  return {
+    shown: () => site.lastAnswer(path)?.answer,
+    change: (name: string, role: string) =>
+      void site.showAs<Roles>(
+        path,
+        (all) => ({ ...all, [name]: role }),
+        () => site.askAs(`/${name}/${role}`, {}),
+      ),
+  };
+}
+
+test('changes are shown at once, sent in order, and undone where they fail', async () => {
+  const site = await openAs(1);
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player', bo: 'player' });
+  change('ann', 'manager');
+  change('bo', 'manager');
+  change('ann', 'player');
+  expect(shown()).toEqual({ ann: 'player', bo: 'manager' });
+  // Each waits for the one before it.
+  expect(waiting.map(({ path }) => path)).toEqual(['/ann/manager']);
+  await asked('/ann/manager').answer({});
+  await asked('/bo/manager').fail();
+  expect(shown()).toEqual({ ann: 'player', bo: 'player' });
+  await asked('/ann/player').fail();
+  // What was done stays, though the API can't say how it is.
+  await asked('/players').fail();
+  expect(site.lastAnswer('/players')).toMatchObject({
+    answer: { ann: 'manager', bo: 'player' },
+    failed: 'unreachable',
+  });
+});
+
+test('a change that was made stays, whatever was asked or changed beside it', async () => {
+  const site = await openAs(1);
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player', bo: 'player' });
+  // As when the page asks how it is, and is answered in the middle of them.
+  const isWaited = site.asking('/players');
+  change('ann', 'manager');
+  change('bo', 'manager');
+  await asked('/ann/manager').answer({});
+  expect(isWaited()).toBe(false);
+  site.amend<Record<string, string>>('/players', (all) => ({ ...all, cy: 'player' }));
+  await asked('/bo/manager').fail();
+  await asked('/players').fail();
+  expect(shown()).toEqual({ ann: 'manager', bo: 'player', cy: 'player' });
+});
+
+test('changes one player left behind are neither sent nor undone for the next', async () => {
+  const site = await openAs(1);
+  const { shown, change } = roles(site);
+  site.tell('/players', { ann: 'player' });
+  change('ann', 'manager');
+  change('ann', 'player');
+  const first = asked('/ann/manager');
+  const entering = site.enter();
+  await asked('/today').answer(day(2));
+  await entering;
+  site.tell('/players', { cy: 'player' });
+  await first.answer({ error: 'other_player' }, 409);
+  expect(shown()).toEqual({ cy: 'player' });
+  expect(waiting).toEqual([]);
+});
+
+test('an older answer about the day never takes the place of a newer', async () => {
+  const site = await openAs(1);
+  const tomorrow = day(1, board(0, '2030-01-11'));
+  const [before, after] = [site.load(), site.load()];
+  const older = asked('/today');
+  await asked('/today').answer(tomorrow);
+  await older.answer(day(1));
+  await asked('/today').answer(tomorrow);
+  await Promise.all([before, after]);
+  expect(kept.get('today')).toContain('2030-01-11');
+  // Nor of being told that they were removed.
+  const reading = failure(site.load());
+  const removing = failure(site.askAs('/players'));
+  const removed = { error: 'removed', me: player(1) };
+  await asked('/players').answer(removed, 403);
+  await asked('/today').answer(day(1));
+  await asked('/today').answer(removed, 403);
+  expect([await reading, await removing]).toEqual(['removed', 'removed']);
+  expect(theirs()).toBeUndefined();
+  // Or that they were, once they are back.
+  const back = [failure(site.load()), failure(site.load())];
+  const old = asked('/today');
+  await asked('/today').answer(day(1));
+  await old.answer(removed, 403);
+  await asked('/today').answer(day(1));
+  expect(await Promise.all(back)).toEqual(['none', 'none']);
+  expect(theirs()).toBe(1);
+});
+
+test('signing out is for whoever is shown', async () => {
+  const site = await openAs(1);
+  const out = failure(site.signOut());
+  const sent = asked('/sign-out');
+  expect(sent.by).toBe('1');
+  await sent.answer({ error: 'other_player' }, 409);
+  await asked('/today').answer(day(2));
+  expect(await out).toBe('other_player');
+  expect(theirs()).toBe(2);
+});
+
+test('the API’s own failure is as good as no answer, as what was sent may have been done', async () => {
+  const site = await openAs(1);
+  const move = failure(site.askAs('/games/wordy/guess', {}));
+  await asked('/games/wordy/guess').answer({ error: 'internal' }, 500);
+  expect(await move).toBe('internal');
+  const { Refusal } = await import('../../src/site/ask.ts');
+  const again = site.askAs('/games/wordy/guess', {});
+  const isRefusal = again.catch((failure: unknown) => failure instanceof Refusal);
+  await asked('/games/wordy/guess').answer({ error: 'internal' }, 500);
+  expect(await isRefusal).toBe(false);
+});

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { lensAt } from '../../src/games/pin_city/Lens.tsx';
 import { miles, place, score, type Spot } from '../../src/games/pin_city/place.ts';
 import { city, pinCity, type PinCityBoard } from '../../src/games/pin_city/server.ts';
 import { drawing, Played } from './day.ts';
@@ -87,4 +88,13 @@ test.each([
 ])('%j is no place for a pin', (pin) => {
   const day = new Played(pinCity, { cities: lines.map(city) });
   expect(() => day.send('pin', { pin })).toThrow('invalid');
+});
+
+test.each([
+  ['above the finger', [200, 400], [200, 314]],
+  ['beside it at the top', [200, 90], [283, 112]],
+  ['on its other side at the right', [360, 90], [277, 112]],
+])('the lens is %s', (_, [x, y], [left, top]) => {
+  const at = lensAt(x!, y!, { top: 50, left: 0, right: 390 });
+  expect([Math.round(at.x), Math.round(at.y)]).toEqual([left, top]);
 });

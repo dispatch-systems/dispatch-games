@@ -1,39 +1,19 @@
 import { env } from 'cloudflare:workers';
 import worker from '../../src/worker/index.ts';
-import type { Board } from '../../src/worker/plays.ts';
-import type { Row } from '../../src/worker/team.ts';
-import { signIn, type Player } from '../../src/worker/session.ts';
+import type { Board, Player, Row } from '../../src/api.ts';
+import { signIn } from '../../src/worker/session.ts';
+
+import { LISTS } from '../lists.ts';
 
 const ORIGIN = 'https://games.test';
 export const { DB } = env;
 
-/** Lists long enough for a few weeks of days. The answers here are nobody's. */
 export async function fillLists() {
-  const items = [
-    ...['crane', 'slate', 'moist', 'llama', 'hello', 'nacre', 'eerie', 'pride', 'vigor', 'plumb']
-      .concat(['jazzy', 'fjord', 'waltz', 'quick', 'nymph', 'glyph', 'boxer', 'vodka', 'zebra'])
-      .map((word) => ['wordy', word, word]),
-    ...Array.from({ length: 125 }, (_, i) => {
-      const hex = [i % 5, Math.floor(i / 5) % 5, Math.floor(i / 25)].map((n) =>
-        (n * 60).toString(16).padStart(2, '0'),
-      );
-      return ['huey', hex.join('').toUpperCase(), i % 3 ? `Shade ${i}` : `Red ${i}`];
-    }),
-    ...Array.from({ length: 20 }, (_, i) => {
-      const words = (group: string) => [1, 2, 3, 4].map((n) => `${group}${n} ${i}`);
-      const groups = ['A', 'B', 'C', 'D'].map((title) => ({ title, words: words(title) }));
-      return ['categories', String(i), JSON.stringify(groups)];
-    }),
-    ...Array.from({ length: 60 }, (_, i) => {
-      const line = `City ${i}|Ohio|${35 + (i % 10)}|${-85 - Math.floor(i / 10)}|`;
-      return ['pin_city', `City ${i}`, line];
-    }),
-  ];
   await DB.prepare(
     `INSERT INTO lists (game, item, data)
      SELECT value->>0, value->>1, value->>2 FROM json_each(?)`,
   )
-    .bind(JSON.stringify(items))
+    .bind(JSON.stringify(LISTS))
     .run();
 }
 
@@ -71,8 +51,8 @@ export class Browser {
     const headers = { cookie: this.cookie, origin: ORIGIN, ...(init.headers as object) };
     const request = new Request(ORIGIN + path, { ...init, headers });
     const response = await worker.fetch(request as never, testEnv);
-    const cookie = response.headers.get('set-cookie');
-    if (cookie) this.cookie = cookie.split(';')[0]!;
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length) this.cookie = cookies.map((each) => each.split(';')[0]!).join('; ');
     return response;
   }
   /** What a request is answered, and its status. */
@@ -118,7 +98,8 @@ export async function makePlayer(
     .run();
   const browser = new Browser();
   browser.id = meta.last_row_id;
-  browser.cookie = (await signIn(DB, { id: browser.id, password: '' }, Date.now())).split(';')[0]!;
+  const [cookie] = await signIn(DB, { id: browser.id, password: '' }, Date.now());
+  browser.cookie = cookie!.split(';')[0]!;
   return browser;
 }
 

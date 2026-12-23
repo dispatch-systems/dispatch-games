@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { letterMarks, typing } from '../../src/games/wordy/board.ts';
 import { marks, type Mark } from '../../src/games/wordy/rules.ts';
 import { wordy, type WordyBoard } from '../../src/games/wordy/server.ts';
 import { Played } from './day.ts';
@@ -49,4 +50,24 @@ test('the last guess may still solve it, for a point', () => {
 
 test.each(['cran', 'cranes', 'CRANE', 'bcdfg', 7, undefined])('%s is no guess', (word) => {
   expect(() => new Played(wordy, { word: 'crane' }).send('guess', { word })).toThrow('not_a_word');
+});
+
+test('a key shows the most any guess has told of its letter', () => {
+  const guessed = (answer: string, ...words: string[]) =>
+    letterMarks(words.map((word) => ({ word, marks: marks(answer, word) })));
+  // Its first `l` is elsewhere, and the second not in the word.
+  expect(guessed('slate', 'hello').get('l')).toBe('elsewhere');
+  const known = guessed('slate', 'hello', 'slate', 'hello');
+  expect(['e', 'l', 'h', 'q'].map((letter) => known.get(letter))).toEqual([
+    'right',
+    'right',
+    'absent',
+    undefined,
+  ]);
+});
+
+test('typing fills five letters and no more, and takes the last one back', () => {
+  expect(['C', 'r', '1', 'a', 'Shift', 'n', 'e', 's'].reduce(typing, '')).toBe('crane');
+  expect(typing('crane', 'Backspace')).toBe('cran');
+  expect(typing('', 'Backspace')).toBe('');
 });

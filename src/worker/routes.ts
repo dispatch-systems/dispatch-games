@@ -1,3 +1,4 @@
+import type { Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
@@ -10,7 +11,7 @@ import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, today } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIE, signedIn, signIn, signOut, type Known, type Player } from './session.ts';
+import { NO_COOKIES, signedIn, signIn, signOut, type Known } from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -32,7 +33,7 @@ const signed =
   async (asked) => {
     const { player, renew } = await signedIn(asked.db, asked.request, asked.now);
     const answered = await answer({ ...asked, player });
-    return answered instanceof Response ? answered : json(answered ?? {}, { cookie: renew });
+    return answered instanceof Response ? answered : json(answered ?? {}, { cookies: renew });
   };
 
 /** Answers a DSP's players alone. */
@@ -56,7 +57,7 @@ const anyone =
 const signing = (answer: (asked: Asked) => Promise<Known>) =>
   anyone(async (asked) => {
     const known = await answer(asked);
-    return json({}, { cookie: await signIn(asked.db, known, asked.now) });
+    return json({}, { cookies: await signIn(asked.db, known, asked.now) });
   });
 
 /** Answers the platform owner alone. */
@@ -72,10 +73,7 @@ const ROUTES: Record<string, Answer> = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
-  'GET /api/today': playing(async ({ db, player, now }) => ({
-    me: player,
-    ...(await today(db, player, now)),
-  })),
+  'GET /api/today': playing(({ db, player, now }) => today(db, player, now)),
   'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
     const { game = '', move: name = '' } = params;
     if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
@@ -90,6 +88,7 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
   'POST /api/join': signing(({ db, sent, now }) => accounts.join(db, sent, now)),
   'POST /api/claim': signing(({ db, sent, now }) => accounts.claim(db, sent, now)),
+  'POST /api/claim/check': anyone(({ db, sent }) => accounts.checkDsp(db, sent)),
   'POST /api/claim/dispute': anyone(({ db, sent, now }) => accounts.dispute(db, sent, now)),
   'GET /api/dsps/:code': anyone(async ({ db, params }) => {
     const { code, name, station } = await accounts.dspByCode(db, params.code);
@@ -117,17 +116,17 @@ const ROUTES: Record<string, Answer> = {
   // A player's own account.
   'POST /api/sign-out': async ({ db, request }) => {
     await signOut(db, request);
-    return json({}, { cookie: NO_COOKIE });
+    return json({}, { cookies: NO_COOKIES });
   },
   'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
     const known = await accounts.changePassword(db, player, sent);
-    return json({}, { cookie: await signIn(db, known, now) });
+    return json({}, { cookies: await signIn(db, known, now) });
   }),
   'POST /api/me/delete': signed(async ({ db, player, sent }) => {
     await accounts.leave(db, player, sent);
-    return json({}, { cookie: NO_COOKIE });
+    return json({}, { cookies: NO_COOKIES });
   }),
 
   // What a DSP's owner and managers do.
@@ -151,12 +150,12 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/dsp': playing(({ db, player, sent }) => managing.editDsp(db, player, sent)),
   'POST /api/dsp/delete': playing(async ({ db, player, sent }) => {
     await managing.deleteDsp(db, player, sent);
-    return json({}, { cookie: NO_COOKIE });
+    return json({}, { cookies: NO_COOKIES });
   }),
 
   // What the platform owner does.
   'POST /api/admin/open': anyone(async ({ db, sent, now }) =>
-    json({}, { cookie: await admin.open(db, sent, now) }),
+    json({}, { cookies: [await admin.open(db, sent, now)] }),
   ),
   'GET /api/admin': owning(({ db, now }) => admin.overview(db, now)),
   'POST /api/admin/dsps/:id/verified': owning(({ db, params, sent, now }) =>
