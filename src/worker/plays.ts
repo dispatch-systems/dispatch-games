@@ -94,7 +94,6 @@ function board({ game, day, given, play, kept, places }: Shown): Board {
 export function todayReads(db: D1Database, who: Who, now: number) {
   const day = dayAt(now);
   return [
-    dayReads(db, day),
     db
       .prepare(`SELECT game, play, points FROM plays WHERE player=${who.id} AND day=?2`)
       .bind(who.key, day),
@@ -107,6 +106,7 @@ export function todayReads(db: D1Database, who: Who, now: number) {
            AND game IN (SELECT value FROM json_each(?2))`,
       )
       .bind(who.key, list(Object.keys(ANYTIME))),
+    ...dayReads(db, day),
   ];
 }
 
@@ -116,10 +116,10 @@ export async function today(
   db: D1Database,
   player: Player,
   now: number,
-  [drawn, plays, kept, mates, hidden, best]: D1Result[],
+  [plays, kept, mates, hidden, best, drawn]: D1Result[],
 ): Promise<Today> {
   const day = dayAt(now);
-  const days = await daysOn(db, day, drawn!);
+  const days = await daysOn(db, day, drawn);
   const saved = plays!.results as { game: string; play: string; points: number | null }[];
   const off = (hidden!.results as { game: string }[]).map(({ game }) => game);
   // One whose scores were removed since has no place in its DSP either.
@@ -148,15 +148,28 @@ export async function today(
   };
 }
 
+/** What a move goes by: the player's play and what their record counts, if they have either, and
+ * whether the game is hidden. */
+interface Going {
+  play: string | null;
+  stamp: number | null;
+  totals: string;
+  off: number;
+}
+
 export function moveReads(db: D1Database, who: Who, game: string, now: number) {
   const day = dayAt(now);
   return [
-    dayReads(db, day),
     db
-      .prepare(`SELECT play, stamp FROM plays WHERE player=${who.id} AND day=?2 AND game=?3`)
+      .prepare(
+        `SELECT play, stamp, coalesce(totals, '{}') AS totals, hidden.game IS NOT NULL AS off
+         FROM (SELECT ${who.id} AS id) player
+         LEFT JOIN plays ON plays.player=player.id AND plays.day=?2 AND plays.game=?3
+         LEFT JOIN records ON records.player=player.id AND records.game=?3
+         LEFT JOIN hidden ON hidden.game=?3`,
+      )
       .bind(who.key, day, game),
-    db.prepare(`SELECT totals FROM records WHERE player=${who.id} AND game=?2`).bind(who.key, game),
-    db.prepare('SELECT game FROM hidden WHERE game=?').bind(game),
+    ...dayReads(db, day),
   ];
 }
 
@@ -169,14 +182,14 @@ export async function move(
   { game, name }: { game: string; name: string },
   sent: Sent,
   now: number,
-  [drawn, plays, kept, hidden]: D1Result[],
+  [found, drawn]: D1Result[],
 ): Promise<Moved> {
   const rules = DAILY[game]!;
   const day = dayAt(now);
-  const given = (await daysOn(db, day, drawn!))[game];
-  if (!given || hidden!.results.length) throw new Fault('no_game_today', 503);
-  const row = plays!.results[0] as { play: string; stamp: number } | undefined;
-  const before: unknown = row ? JSON.parse(row.play) : rules.start;
+  const given = (await daysOn(db, day, drawn))[game];
+  const kept = found!.results[0] as Going;
+  if (!given || kept.off) throw new Fault('no_game_today', 503);
+  const before: unknown = kept.play ? JSON.parse(kept.play) : rules.start;
   const over = rules.points(before, given.data) !== null;
   if (sent.day !== day || sent.turn !== rules.turn(before) || (over && !rules.late?.includes(name)))
     throw new Fault('moved', 409);
@@ -187,18 +200,17 @@ export async function move(
   const key = [player.id, day, game, stamp] as const;
   // What follows from the move is written only if the move was: the stamp says it is this one.
   const made = 'EXISTS (SELECT 1 FROM plays WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?4)';
-  const soFar = (kept!.results[0] as { totals: string } | undefined)?.totals ?? '{}';
   // The platform owner may have hidden the game since it was read, or removed its scores.
   const open = `NOT EXISTS (SELECT 1 FROM hidden WHERE game=?3)
     AND coalesce((SELECT totals FROM records WHERE player=?1 AND game=?3), '{}')=?7`;
-  const writes = row
+  const writes = kept.play
     ? [
         db
           .prepare(
             `UPDATE plays SET play=?5, points=?6, stamp=?4
              WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?8 AND ${open}`,
           )
-          .bind(...key, list(after), points, soFar, row.stamp),
+          .bind(...key, list(after), points, kept.totals, kept.stamp),
       ]
     : [
         db
@@ -207,7 +219,7 @@ export async function move(
              SELECT id, ?2, ?3, ?4, ?5, ?6 FROM players WHERE id=?1 AND ${open}
              ON CONFLICT DO NOTHING`,
           )
-          .bind(...key, list(after), points, soFar),
+          .bind(...key, list(after), points, kept.totals),
         db
           .prepare(
             `INSERT INTO records (player, game, played) SELECT ?1, ?3, 1 WHERE ${made}
@@ -217,7 +229,7 @@ export async function move(
       ];
   const finished = points !== null && !over;
   if (finished) {
-    const totals = JSON.parse(soFar) as Record<string, number>;
+    const totals = JSON.parse(kept.totals) as Record<string, number>;
     const share = shareOf(game, points);
     const scores = periodsOf(day).flatMap((period) => [
       { period, game, points, share },

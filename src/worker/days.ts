@@ -59,30 +59,32 @@ async function draw(db: D1Database, game: string, day: string) {
 const GAMES = Object.keys(DAILY);
 const missing = (day: string) => GAMES.filter((game) => !known.has(`${game} ${day}`));
 
-/** Reads what this Worker doesn't know yet of a day. */
-export const dayReads = (db: D1Database, day: string) =>
+const unknown = (db: D1Database, day: string) =>
   db
     .prepare(
       'SELECT game, number, data FROM days WHERE game IN (SELECT value FROM json_each(?)) AND day=?',
     )
     .bind(JSON.stringify(missing(day)), day);
+/** Reads what this Worker doesn't know yet of a day, if anything. */
+export const dayReads = (db: D1Database, day: string) =>
+  missing(day).length ? [unknown(db, day)] : [];
 function learn(day: string, { results }: D1Result) {
   for (const { game, number, data } of results as { game: string; number: number; data: string }[])
     known.set(`${game} ${day}`, { number, data: JSON.parse(data) as unknown });
 }
 
-/** Every daily game's `day`, of which `read` is what `dayReads` found, drawing any that has none
- * yet. A game that can't have one is left out, and the others go on without it. */
+/** Every daily game's `day`, of which `read` is what `dayReads` found if it asked, drawing any that
+ * has none yet. A game that can't have one is left out, and the others go on without it. */
 export async function daysOn(
   db: D1Database,
   day: string,
-  read: D1Result,
+  read?: D1Result,
 ): Promise<Record<string, Day>> {
-  learn(day, read);
+  if (read) learn(day, read);
   if (missing(day).length) {
     for (const game of missing(day))
       await draw(db, game, day).catch((failure) => console.error(game, day, failure));
-    learn(day, await dayReads(db, day).all());
+    learn(day, await unknown(db, day).all());
   }
   const drawn = GAMES.flatMap((game) => {
     const given = known.get(`${game} ${day}`);
@@ -97,6 +99,6 @@ export async function drawAhead(db: D1Database, now: number) {
   for (const old of known.keys()) if (old.split(' ')[1]! < today) known.delete(old);
   for (let ahead = 0; ahead <= AHEAD; ahead++) {
     const day = daysFrom(today, ahead);
-    await daysOn(db, day, await dayReads(db, day).all());
+    await daysOn(db, day, await unknown(db, day).all());
   }
 }
