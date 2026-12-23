@@ -4,7 +4,7 @@ import type { Mate, Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
 import { Refusal } from '../../ask.ts';
 import { changeAt, showAs } from '../../asked.ts';
-import { askAs, change, useToday } from '../../session.ts';
+import { askAs, change, reload, useToday } from '../../session.ts';
 import { Field, Form } from '../../ui/Form.tsx';
 import { Share } from '../../ui/Invite.tsx';
 import { Sheet } from '../../ui/Sheet.tsx';
@@ -69,7 +69,11 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
         <Form
           action="Make owner"
           send={async (said) => {
-            await ask('owner', said);
+            await ask('owner', said).catch((failure: unknown) => {
+              // Its answer lost, they may be the owner now.
+              if (!(failure instanceof Refusal)) reload();
+              throw failure;
+            });
             show({ role: 'owner' }, { role: 'manager' });
             change({ role: 'manager' });
           }}
