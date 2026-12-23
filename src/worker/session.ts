@@ -113,23 +113,35 @@ const sessionAt = (db: D1Database, key: string, now: number) =>
       `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
          player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
          dsps.station, dsps.verified, iif(player.role='player', NULL, dsps.invite) AS invite,
-         session.renewed_at AS renewed
+         session.renewed_at AS renewed, instr(player.password, '.')>0 AS hasPassword,
+         told.id IS NOT NULL AS linked, iif(member.here, told.home, NULL) AS home
        FROM sessions session JOIN players player ON player.id=session.player
        JOIN dsps ON dsps.id=player.dsp
+       LEFT JOIN dispatch_dsps told ON told.dsp=dsps.id AND told.is_on=1
+       LEFT JOIN dispatch_members member ON member.player=player.id AND member.dsp=told.id
        WHERE session.token=? AND session.renewed_at>?`,
     )
     .bind(key, now - LASTS * DAY);
 
 function playerOf({ results: [row] }: D1Result) {
   if (!row) return undefined;
-  const { renewed, removed, dsp, code, name, station, verified, invite, ...rest } = row as Omit<
-    Player,
-    'removed' | 'dsp'
-  > &
+  const {
+    renewed,
+    removed,
+    hasPassword,
+    dsp,
+    code,
+    name,
+    station,
+    verified,
+    linked,
+    invite,
+    ...rest
+  } = row as Omit<Player, 'removed' | 'hasPassword' | 'dsp'> &
     Pick<Player['dsp'], 'code' | 'name' | 'station' | 'invite'> &
-    Record<'removed' | 'dsp' | 'verified' | 'renewed', number>;
-  const at = { id: dsp, code, name, station, verified: !!verified, invite };
-  const player: Player = { ...rest, removed: !!removed, dsp: at };
+    Record<'removed' | 'hasPassword' | 'dsp' | 'verified' | 'linked' | 'renewed', number>;
+  const at = { id: dsp, code, name, station, verified: !!verified, linked: !!linked, invite };
+  const player = { ...rest, removed: !!removed, hasPassword: !!hasPassword, dsp: at };
   return { player, renewed };
 }
 

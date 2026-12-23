@@ -264,6 +264,14 @@ async function teams(db: D1Database, { dsp }: Player, period: string, game: stri
   return { rows: listed, mine: { ...row, scored: score!.scored } };
 }
 
+/** A DSP's place among the DSPs on `day`, if it has one, and how many do. */
+export async function standingOf(db: D1Database, dsp: number, day: string, now: number) {
+  const which: Which[] = [{ of: 'teams', period: day, game: OVERALL }];
+  const [made] = await boards(db, which, await boardsKept(db, byId({ id: 0 }), which).all(), now);
+  const mine = ranked(made!.rows, dsp).find(({ me }) => me);
+  return { rank: mine?.rank ?? null, of: made!.count };
+}
+
 const periodOf = (name: string, now: number) => {
   const [day, month, all] = periodsOf(dayAt(now));
   return { __proto__: null, today: day, month, all }[name];

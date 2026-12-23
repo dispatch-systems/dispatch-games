@@ -44,7 +44,8 @@ export async function forgetOld(db: D1Database, now: number) {
   );
   await each(
     `DELETE FROM dsps WHERE id IN (
-       SELECT id FROM dsps WHERE verified=0 AND created_at<?1 AND NOT EXISTS (
+       SELECT id FROM dsps WHERE verified=0 AND created_at<?1
+       AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=dsps.id AND is_on=1) AND NOT EXISTS (
          SELECT 1 FROM players LEFT JOIN plays ON plays.player=players.id AND plays.day>=?2
          WHERE players.dsp=dsps.id AND (plays.day IS NOT NULL OR players.created_at>=?1)
        ) LIMIT 5
@@ -60,5 +61,11 @@ export async function forgetOld(db: D1Database, now: number) {
     db.prepare('DELETE FROM boards WHERE made_at<?').bind(now - DAY),
     db.prepare('DELETE FROM resets WHERE expires_at<?').bind(now),
     db.prepare('DELETE FROM codes WHERE sent_at<?').bind(now - DAY),
+    db.prepare('DELETE FROM dispatch_tickets WHERE expires_at<?').bind(now),
+    // Whoever may no longer come and has no player left, and DSPs that are gone from Dispatch.
+    db.prepare('DELETE FROM dispatch_members WHERE here=0 AND player IS NULL'),
+    db
+      .prepare('DELETE FROM dispatch_dsps WHERE is_on=0 AND dsp IS NULL AND said_at<?')
+      .bind(now - DAY),
   ]);
 }

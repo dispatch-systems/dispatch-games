@@ -53,18 +53,24 @@ interface Shown {
   places?: Places;
 }
 
+/** How far a play is, in percent. A day begun shows that it is, as Vault's does with only a hint
+ * taken. */
+export function progressOf(game: string, play: unknown, points: number | null) {
+  const rules = DAILY[game]!;
+  if (points !== null) return 100;
+  return rules.turn(play) ? Math.min(99, Math.max(1, Math.floor(100 * rules.progress(play)))) : 0;
+}
+
 function board({ game, day, given, play, kept, places }: Shown): Board {
   const rules = DAILY[game]!;
   const points = rules.points(play, given.data);
-  const part = Math.floor(100 * rules.progress(play));
   return {
     ...rules.view(play, given.data),
     day,
     number: given.number,
     resetsAt: endOf(day),
     turn: rules.turn(play),
-    // A day begun shows that it is, as Vault's does with only a hint taken.
-    progress: points !== null ? 100 : rules.turn(play) ? Math.min(99, Math.max(1, part)) : 0,
+    progress: progressOf(game, play, points),
     result:
       points === null
         ? null

@@ -1,6 +1,6 @@
 import type { Dsp, Mate, Player, Players } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { coded, doubt, INVITE, named, sure } from './accounts.ts';
+import { checkShortCode, coded, doubt, INVITE, named, sure } from './accounts.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { digest, short } from './tokens.ts';
@@ -11,6 +11,14 @@ const RESET_LASTS = 24 * 60 * 60_000;
 const only = (player: Player, ...roles: Player['role'][]) => {
   if (!roles.includes(player.role)) throw new Fault('forbidden', 403);
 };
+
+/** What an owner does to the DSP itself, which for a linked one is done on Dispatch. */
+const own = (player: Player) => {
+  only(player, 'owner');
+  if (player.dsp.linked) throw new Fault('forbidden', 403);
+};
+/** Holds while the DSP ?1 isn't linked. */
+const UNLINKED = 'NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?1 AND is_on=1)';
 
 /** Everyone at the DSP, what is waiting on the platform owner, and the end of its invite link. */
 export async function players(db: D1Database, player: Player): Promise<Players> {
@@ -83,7 +91,7 @@ export async function handOver(
   sent: Sent,
   now: number,
 ) {
-  only(player, 'owner');
+  own(player);
   const mate = await managed(db, player, id);
   await sure(db, player, sent, now);
   // Either may have moved or handed over since, and the DSP always has one owner.
@@ -141,17 +149,13 @@ export async function replaceInvite(db: D1Database, player: Player) {
 /** Changes the DSP's name, code or station. A verified DSP's waits to be approved, as it is what
  * other DSPs know it by. */
 export async function editDsp(db: D1Database, player: Player, sent: Sent) {
-  only(player, 'owner');
+  own(player);
   const wanted = { name: names.dspName(sent), station: names.station(sent) };
   const { dsp } = player;
   // Its own code may be one that is no longer given out.
   const code = String(sent.code).trim().toUpperCase() === dsp.code ? dsp.code : names.code(sent);
   const same = code === dsp.code && wanted.name === dsp.name && wanted.station === dsp.station;
-  const taken = await db
-    .prepare('SELECT 1 FROM dsps WHERE code=? AND id<>?')
-    .bind(code, dsp.id)
-    .first();
-  if (taken) throw new Fault('code_taken', 409);
+  if (code !== dsp.code) await checkShortCode(db, code, dsp.id);
   if (dsp.verified) {
     const waiting = same ? null : JSON.stringify({ code, ...wanted });
     await db.prepare('UPDATE dsps SET wanted=? WHERE id=?').bind(waiting, dsp.id).run();
@@ -169,11 +173,11 @@ export async function editDsp(db: D1Database, player: Player, sent: Sent) {
 
 /** Deletes a DSP with everyone in it. */
 export async function deleteDsp(db: D1Database, player: Player, sent: Sent, now: number) {
-  only(player, 'owner');
+  own(player);
   await sure(db, player, sent, now);
   const { meta } = await db
     .prepare(
-      `DELETE FROM dsps WHERE id=?1
+      `DELETE FROM dsps WHERE id=?1 AND ${UNLINKED}
        AND EXISTS (SELECT 1 FROM players WHERE id=?2 AND dsp=?1 AND role='owner')`,
     )
     .bind(player.dsp.id, player.id)

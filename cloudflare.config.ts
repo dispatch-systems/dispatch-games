@@ -45,6 +45,11 @@ export default defineConfig(({ mode }) => ({
       // The address codes are sent from, on a domain Cloudflare sends email for. Without one the
       // site sends none, and nobody can claim a DSP.
       MAIL_FROM: bindings.text<string>(process.env.MAIL_FROM ?? ''),
+      // What Dispatch signs with, so it can have its DSPs and their people here. A deploy fails where
+      // the secret it declares isn't set, so a site that is to have it says so as it is built.
+      ...((mode === 'development' || !!process.env.WITH_DISPATCH) && {
+        DISPATCH_SECRET: bindings.secret(),
+      }),
       // What one address may ask for in a minute, and one player, in the cheapest requests there are
       // (src/worker/routes.ts). Two hundred people can join from a station's in the same minute.
       // Workers of one account share what they count under a number, so the test site has its own.
