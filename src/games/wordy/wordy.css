@@ -170,6 +170,8 @@
   gap: 7px;
   width: min(100%, 560px);
   margin-top: clamp(16px, 100cqh - 660px, 56px);
+  /* Two thumbs are typing, not zooming. */
+  touch-action: pan-y;
 }
 
 .keys > div {

@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
       runWorkerFirst: ['/api/*'],
     },
     // Beside the database, which each request asks more than once, in the west of the US.
-    placement: { region: 'aws:us-west-2' },
+    placement: { region: 'aws:us-west-1' },
     // A little after midnight Pacific, in winter and in summer.
     triggers: [triggers.scheduled({ schedule: '10 8 * * *' })],
     // Its address is a domain of its own, set on Cloudflare.

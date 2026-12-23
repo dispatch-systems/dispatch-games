@@ -1,19 +1,38 @@
-import { startTransition, useEffect, useState, type ComponentProps, type MouseEvent } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from 'react';
 
 const moved = new EventTarget();
+/** Whether the page on its way is new, not one the browser went back to and puts where it was. */
+let fresh = false;
 
 /** The page's address, as its parts. The page before stays up until the next is loaded. */
 export function usePath() {
   const [path, setPath] = useState(location.pathname);
-  useEffect(() => {
+  // Before any effect of the page itself, which may go elsewhere as soon as it shows.
+  useLayoutEffect(() => {
     const change = () => startTransition(() => setPath(location.pathname));
-    addEventListener('popstate', change);
+    const back = () => {
+      fresh = false;
+      change();
+    };
+    addEventListener('popstate', back);
     moved.addEventListener('moved', change);
     return () => {
-      removeEventListener('popstate', change);
+      removeEventListener('popstate', back);
       moved.removeEventListener('moved', change);
     };
   }, []);
+  // Not before, which would show the top of the one it leaves.
+  useLayoutEffect(() => {
+    if (fresh) scrollTo(0, 0);
+    fresh = false;
+  }, [path]);
   return path.split('/').filter(Boolean);
 }
 
@@ -22,7 +41,7 @@ export function go(to: string, { instead = false } = {}) {
   if (to === location.pathname) return;
   if (instead) history.replaceState(null, '', to);
   else history.pushState(null, '', to);
-  scrollTo(0, 0);
+  fresh = true;
   moved.dispatchEvent(new Event('moved'));
 }
 

@@ -6,7 +6,7 @@ import { Refusal } from '../ask.ts';
 import { keep, recall } from '../kept.ts';
 import { lookAt } from '../pages/Boards.tsx';
 import { Elsewhere, go, Link } from '../route.tsx';
-import { askAs, load, take, useToday } from '../session.ts';
+import { askAs, load, take, useToday, whose } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { Result } from './Result.tsx';
@@ -31,6 +31,7 @@ export function Play({ id }: { id: string }) {
 type Open = 'guide' | 'statistics' | 'share';
 
 function Day({ game, board }: { game: Game; board: Board }) {
+  const by = whose(useToday().me);
   const { id, name } = game;
   const screens = use(screensOf(id));
   const { Play, Review, HowToPlay } = screens;
@@ -45,7 +46,11 @@ function Day({ game, board }: { game: Game; board: Board }) {
     setOpen(undefined);
   };
 
-  async function send(move: string, said: object = {}) {
+  async function send(
+    move: string,
+    said: object = {},
+    isAgain = false,
+  ): Promise<Board | undefined> {
     setUnsent(false);
     const { day, turn } = board;
     let next: Board | undefined;
@@ -60,10 +65,13 @@ function Day({ game, board }: { game: Game; board: Board }) {
       if (why === 'too_many') return void setUnsent(true);
       if (why && !BEHIND.includes(why)) throw failure;
       // It may have been kept with its answer lost, or another tab be ahead: the day as it now
-      // is says. One that is over goes on to what it came to.
+      // is says. One that is over goes on to what it came to. Another tab may also have signed
+      // someone else in, whose move it isn't.
       const now = await load().catch((): Today | undefined => undefined);
-      const found = now?.games[id];
+      const found = now && whose(now.me) === by ? now.games[id] : undefined;
       if (found?.day === day && found.turn > turn) next = found;
+      // It never got there, and now it may.
+      else if (found?.day === day && !isAgain) return send(move, said, true);
       else setUnsent(true);
     }
     return next;
@@ -74,7 +82,7 @@ function Day({ game, board }: { game: Game; board: Board }) {
   return (
     <Page at="/" className="play">
       <header>
-        <Link className="btn second slim" to="/">
+        <Link className="btn second slim" to="/" aria-label="Games">
           <ChevronLeft size={18} />
           <span>Games</span>
         </Link>
@@ -110,13 +118,15 @@ function Day({ game, board }: { game: Game; board: Board }) {
         </div>
       </header>
       {playing ? (
-        <div className="stage">
-          <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
-          {unsent && (
-            <p className="error" role="alert">
-              Couldn’t connect. Try again.
-            </p>
-          )}
+        <div className="room">
+          <div className="stage">
+            {unsent && (
+              <p className="error" role="alert">
+                Couldn’t connect. Try again.
+              </p>
+            )}
+            <Play {...given} finish={() => setSeeing(false)} covered={!!open} />
+          </div>
         </div>
       ) : (
         <div className="over">

@@ -1,5 +1,5 @@
-/** A number, as it is read: 1,280. */
-export const num = (n: number) => n.toLocaleString('en-US');
+/** A whole number, as it is read: 1,280. Not by `Intl`, which takes a slow phone 70 ms to start. */
+export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 /** A place: 1st, 22nd, 113th. */
 export function nth(n: number) {
@@ -9,12 +9,3 @@ export function nth(n: number) {
 
 /** So many of something. */
 export const many = (n: number, one: string) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
-
-/** A day of this year, or of another: Dec 4, or Dec 4, 2025. */
-export function on(time: number) {
-  const day = new Date(time);
-  const now = new Date();
-  if (day.toDateString() === now.toDateString()) return 'today';
-  const year = day.getFullYear() === now.getFullYear() ? undefined : 'numeric';
-  return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year });
-}

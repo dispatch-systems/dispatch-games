@@ -27,6 +27,7 @@
 
 .sheet > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   padding: 28px;
 }
@@ -41,7 +42,6 @@
 .sheet h2 {
   min-width: 0;
   padding-top: 4px;
-  overflow-wrap: anywhere;
 }
 
 .sheet header .round {

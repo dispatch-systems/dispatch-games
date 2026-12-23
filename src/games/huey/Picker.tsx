@@ -1,6 +1,6 @@
 import { Sun, SunDim } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
-import { Spectrum } from './Spectrum.tsx';
+import { flushSync } from 'react-dom';
 import { atPoint, fromHex, hex, marker } from './wheel.ts';
 
 /** A shade picked for a color's name: on the wheel, by its brightness, or in hex. */
@@ -15,6 +15,8 @@ export function Picker({
 }) {
   const [tint, setTint] = useState({ hue: 0, saturation: 0 });
   const [light, setLight] = useState(100);
+  /** What is typed in hex, until the field is left or, as a finger can without leaving it, the
+   * color is picked otherwise. */
   const [draft, setDraft] = useState<string>();
   const pointer = useRef<number | null>(null);
   const point = marker(tint);
@@ -25,7 +27,11 @@ export function Picker({
     const box = event.currentTarget.getBoundingClientRect();
     const x = ((event.clientX - box.left) * 2) / box.width - 1;
     const y = ((event.clientY - box.top) * 2) / box.height - 1;
-    setTint((previous) => atPoint(x, y, previous.hue));
+    // In the frame of the move. React would leave it for the next.
+    flushSync(() => {
+      setTint((previous) => atPoint(x, y, previous.hue));
+      setDraft(undefined);
+    });
   }
 
   function end(event: PointerEvent<HTMLDivElement>) {
@@ -53,7 +59,7 @@ export function Picker({
           onPointerCancel={end}
           onLostPointerCapture={end}
         >
-          <Spectrum brightness={light} />
+          <div className="colors" style={{ filter: `brightness(${light}%)` }} />
           <div
             className="pin"
             style={{
@@ -96,7 +102,10 @@ export function Picker({
             disabled={busy}
             value={light}
             style={{ '--bright': '#' + hex(tint, 100), color }}
-            onChange={(event) => setLight(event.currentTarget.valueAsNumber)}
+            onChange={(event) => {
+              setLight(event.currentTarget.valueAsNumber);
+              setDraft(undefined);
+            }}
           />
           <Sun size={22} aria-hidden="true" />
         </div>

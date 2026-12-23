@@ -53,10 +53,11 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font:
-    500 16px/1.4 'Bricolage Grotesque',
-    system-ui,
-    sans-serif;
+  /* Not in one as `font`: the build puts that last, where it resets the digits. */
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
@@ -74,6 +75,13 @@ dd {
 ol,
 ul {
   list-style: none;
+}
+
+/* The name of a DSP or of someone there can be one long word. */
+h1,
+h2,
+.dsp-chip {
+  overflow-wrap: anywhere;
 }
 
 h1 {
@@ -129,6 +137,21 @@ i {
   outline-offset: 2px;
 }
 
+/* A browser's own, which a game's board would get from a tap. */
+:focus:not(:focus-visible) {
+  outline: 0;
+}
+
+/* Here colors say something, so they stay when a contrast theme of Windows takes the rest. */
+.play,
+.ring,
+.choice,
+.standings,
+.qr,
+.bar nav {
+  forced-color-adjust: none;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -159,6 +182,9 @@ i {
 .btn.danger {
   background: #b42332;
   color: #fff;
+  /* It may name a DSP by a long short code. */
+  white-space: normal;
+  text-align: center;
 }
 
 .btn:active {
@@ -214,6 +240,11 @@ i {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+/* Beside each other where both have room for their names. */
+.panel .pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
 }
 
 .field {
@@ -317,6 +348,7 @@ i {
 }
 
 .code-box {
+  flex: none;
   min-width: 70px;
   padding: 5px 10px;
   border-radius: 7px;
@@ -330,17 +362,25 @@ i {
 
 .dsp-chip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   min-height: 52px;
   font-weight: 600;
 }
 
+/* Below the code where a long one leaves it no room for a word. */
 .dsp-chip span {
+  flex: 1 1 6em;
   min-width: 0;
 }
 
+.dsp-chip .code-box {
+  max-width: 100%;
+}
+
 .dsp-chip .link {
+  flex: none;
   margin-left: auto;
 }
 
@@ -419,6 +459,6 @@ i {
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }

@@ -24,6 +24,7 @@
 }
 
 .standings .points {
+  padding-left: 8px;
   font-size: 18px;
   font-weight: 720;
 }
@@ -77,6 +78,11 @@
 .at-0 span {
   height: 216px;
   background: light-dark(#5137ac, #6d50d6);
+}
+
+/* On the left of the first. */
+.at-1 {
+  order: -1;
 }
 
 .at-1 span {
@@ -136,6 +142,11 @@
 }
 
 @media (max-width: 720px) {
+  /* A board can have hundreds, all of one height, and few are in sight. */
+  .standings li:not(.step) {
+    content-visibility: auto;
+  }
+
   .step strong,
   .peek .step strong {
     font-size: 15px;

@@ -45,22 +45,29 @@ export function across([a, b]: Line): Line {
 
 /** Where a piece has the most room for its label, which is three times as wide as it is tall. */
 export function roomiest(corners: Point[]): Point {
-  const flat = corners.map(([x, y]): Point => [x / 3, y]);
-  const edges = flat.map((p, i) => [p, flat[(i + 1) % flat.length]!] as const);
+  const flat = corners.map(([x, y]) => ({ x: x / 3, y }));
+  const edges = flat.map((p, i) => ({ p, q: flat[(i + 1) % flat.length]! }));
   let best = flat[0]!;
   let most = 0;
-  for (let x = 100; x < 1270; x += 30)
+  for (let x = 100; x < 1270; x += 30) {
+    /** How far down each edge that spans this column crosses it. */
+    const crossed = edges
+      .filter(({ p, q }) => p.x > x !== q.x > x)
+      .map(({ p, q }) => p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x));
     for (let y = 300; y < 3800; y += 90) {
-      let inside = false;
+      const inside = crossed.filter((at) => at > y).length % 2;
+      if (!inside) continue;
       let room = Infinity;
-      for (const [p, q] of edges) {
-        const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
-        if (p[1] > y !== q[1] > y && x < (dx * (y - p[1])) / dy + p[0]) inside = !inside;
-        const along = ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1);
+      for (const { p, q } of edges) {
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        const along = ((x - p.x) * dx + (y - p.y) * dy) / (dx * dx + dy * dy || 1);
         const t = Math.max(0, Math.min(1, along));
-        room = Math.min(room, Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy));
+        room = Math.min(room, Math.hypot(x - p.x - t * dx, y - p.y - t * dy));
+        if (room <= most) break;
       }
-      if (inside && room > most) [best, most] = [[x, y], room];
+      if (room > most) [best, most] = [{ x, y }, room];
     }
-  return [best[0] * 3, best[1]];
+  }
+  return [best.x * 3, best.y];
 }

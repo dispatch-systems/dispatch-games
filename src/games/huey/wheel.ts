@@ -14,8 +14,8 @@ export function marker({ hue, saturation }: Tint) {
   return { x: saturation * Math.cos(angle), y: saturation * Math.sin(angle) };
 }
 
-/** Unrounded sRGB channels at full brightness, shared by the wheel and the guess. */
-export function channels({ hue, saturation }: Tint) {
+/** Unrounded sRGB channels at full brightness. */
+function channels({ hue, saturation }: Tint) {
   function channel(offset: number) {
     const k = (offset + hue / 60) % 6;
     return 1 - saturation * Math.max(0, Math.min(k, 4 - k, 1));

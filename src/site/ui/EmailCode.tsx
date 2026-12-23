@@ -35,7 +35,8 @@ export function EmailCode({
           key="email"
           action="Send code"
           send={async (said) => {
-            await ask('/email', said);
+            // The code already sent there still works, and another isn't sent so soon.
+            if (said.email !== email) await ask('/email', said);
             setEmail(said.email!);
             setSent(true);
           }}

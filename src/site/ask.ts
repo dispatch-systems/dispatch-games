@@ -10,7 +10,7 @@ export class Refusal extends Error {
   }
 }
 
-const WAIT = 15_000;
+const WAIT = 10_000;
 
 /** Asks the API for what is at `path`, or sends it something. Meant for the player `by`, it is
  * refused where someone else is signed in. */
@@ -19,10 +19,13 @@ export async function ask<Answer = object>(
   sent?: object,
   by?: number,
 ): Promise<Answer> {
+  // Not `AbortSignal.timeout`, which an iPhone held at iOS 15 doesn't have.
+  const late = new AbortController();
+  setTimeout(() => late.abort(), WAIT);
   const response = await fetch(`/api${path}`, {
     ...(sent && { method: 'POST', body: JSON.stringify(sent) }),
     ...(by && { headers: { 'x-player': String(by) } }),
-    signal: AbortSignal.timeout(WAIT),
+    signal: late.signal,
   });
   const answer = (await response.json()) as Record<string, unknown>;
   // The API's own failure says as little as none: what was sent may have been done.

@@ -8,10 +8,12 @@ export const HINTS = 3;
 
 export const isCode = (text: string) => /^[0-9]{4}$/.test(text) && new Set(text).size === 4;
 
+const DIGITS = [...'0123456789'];
+/** Those codes with each digit they lack put after them. */
+const longer = (codes: readonly Code[]) =>
+  codes.flatMap((code) => DIGITS.filter((d) => !code.includes(d)).map((d) => code + d));
 /** Every code there is. */
-export const CODES: readonly Code[] = Array.from({ length: 10_000 }, (_, i) =>
-  String(i).padStart(4, '0'),
-).filter(isCode);
+export const CODES: readonly Code[] = longer(longer(longer(DIGITS)));
 
 /** How many of a guess's digits are in their place, and how many are in the code elsewhere. */
 export function feedback(answer: Code, guess: Code) {

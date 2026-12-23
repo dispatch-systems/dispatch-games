@@ -1,9 +1,11 @@
+import { memo } from 'react';
 import type { Leaderboard, Row } from '../../api.ts';
 import { num } from '../say.ts';
 import './standings.css';
 
-/** Who comes where: the first three on a podium, and the rest under it. */
-export function Standings({
+/** Who comes where: the first three on a podium, and the rest under it. A DSP can have hundreds, so
+ * they are drawn again only when they change. */
+export const Standings = memo(function Standings({
   rows,
   mine,
   without = '',
@@ -16,8 +18,8 @@ export function Standings({
     <div className="standings">
       {podium && (
         <ol className="podium">
-          {[1, 0, 2].map((at) => (
-            <Step key={at} at={at} row={rows[at]!} />
+          {rows.slice(0, 3).map((row, at) => (
+            <Step key={at} at={at} row={row} />
           ))}
         </ol>
       )}
@@ -32,10 +34,10 @@ export function Standings({
       {!rows.length && !mine && <p className="dim">No scores yet</p>}
     </div>
   );
-}
+});
 
 const Step = ({ at, row }: { at: number; row: Row }) => (
-  <li className={`step at-${at} ${row.me ? 'me' : ''}`}>
+  <li className={`step at-${at} ${row.me ? 'me' : ''}`} aria-current={row.me}>
     <strong>{row.name}</strong>
     <span>
       <b>{row.rank}</b>
@@ -45,7 +47,7 @@ const Step = ({ at, row }: { at: number; row: Row }) => (
 );
 
 const Line = ({ row, points }: { row: Partial<Row>; points: string }) => (
-  <li className={row.me ? 'me' : undefined}>
+  <li className={row.me ? 'me' : undefined} aria-current={row.me}>
     <b className="rank">{row.rank}</b>
     <span className="who">
       <strong>{row.name}</strong>

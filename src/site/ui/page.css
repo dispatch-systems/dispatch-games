@@ -1,3 +1,8 @@
+/* What the keyboard goes to isn't left under the bar, nor a phone's tabs. */
+html {
+  scroll-padding-top: 76px;
+}
+
 .bar {
   position: sticky;
   z-index: 2;
@@ -23,6 +28,11 @@
 .mark svg {
   width: 27px;
   color: var(--coral);
+}
+
+/* In sight itself however far the page is scrolled, which it isn't for them. */
+.bar a {
+  scroll-margin-top: -76px;
 }
 
 .bar nav {
@@ -97,7 +107,26 @@
   gap: 10px;
 }
 
+/* Closer together where a tablet has no room for all of it. */
+@media (max-width: 840px) {
+  .bar {
+    gap: 16px;
+  }
+
+  .bar nav {
+    gap: 0;
+  }
+
+  .bar nav > * {
+    padding: 0 8px;
+  }
+}
+
 @media (max-width: 720px) {
+  html {
+    scroll-padding: 58px 0 72px;
+  }
+
   .bar {
     height: 58px;
     padding: 0 18px;

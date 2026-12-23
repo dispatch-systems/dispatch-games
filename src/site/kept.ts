@@ -8,19 +8,24 @@ export function recall<Value>(name: string): Value | undefined {
   }
 }
 
-/** Has this browser remember something, or forget it. */
+/** Has this browser remember something, or forget it. What it did before is forgotten first, as it
+ * may be full. */
 export function keep(name: string, value: unknown) {
   try {
-    if (value === undefined) localStorage.removeItem(name);
-    else localStorage.setItem(name, JSON.stringify(value));
+    localStorage.removeItem(name);
+    if (value !== undefined) localStorage.setItem(name, JSON.stringify(value));
   } catch {
-    // It is remembered while the page is open.
+    // The page goes on without it.
   }
 }
 
-/** Whether someone may be signed in here. The API's cookie says so, as a browser can forget what a
- * page has it remember long before it forgets that. */
-export const isSignedIn = () => document.cookie.includes('signed-in=');
+/** The player the browser may be signed in as, in all its tabs. The API's cookie says so, as a
+ * browser can forget what a page has it remember long before it forgets that. */
+export function signedInAs() {
+  const id = /\bsigned-in=(\d+)/.exec(document.cookie)?.[1];
+  return id === undefined ? undefined : Number(id);
+}
+
 export function forgetSignIn() {
   document.cookie = 'signed-in=; Path=/; Max-Age=0; Secure; SameSite=Lax';
 }

@@ -9,13 +9,14 @@
   "scripts": {
     "dev": "cf d1 migrations apply 10ca1000-0000-4000-8000-000000000000 --local && node tooling/samples.ts && cf dev",
     "build": "cf build",
-    "check": "npm run format:check && npm run types && npm run lint && npm test && npm run build && npm run sizes",
+    "check": "npm run format:check && npm run types && npm run lint && npm test && npm run build && npm run sizes && npm run styles",
     "types": "cf workers types && tsc -p . && tsc -p tests/worker",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "sizes": "node tooling/sizes.ts",
+    "styles": "node tooling/styles.ts",
     "release": "node tooling/release.ts",
     "admin": "node tooling/admin.ts"
   },

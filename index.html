@@ -16,6 +16,19 @@
       crossorigin
     />
     <title>Dispatch Games</title>
+    <script>
+      // Without one of its scripts or its style, which the build marks, the page is blank or bare.
+      // It is loaded again, each time later. What is loaded after them has `part.ts`.
+      const missed = ({ target }) => {
+        if (target.dataset?.needed === undefined) return;
+        // Of all that didn't come, the first has it loaded again.
+        removeEventListener('error', missed, true);
+        const times = history.state?.times ?? 0;
+        history.replaceState({ ...history.state, times: times + 1 }, '');
+        setTimeout(() => location.reload(), 1000 * 2 ** Math.min(times, 5));
+      };
+      addEventListener('error', missed, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

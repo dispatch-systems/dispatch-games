@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Player } from '../../api.ts';
+import { forget } from '../answers.ts';
 import { many, nth } from '../say.ts';
-import { askAs, change, signOut, useToday } from '../session.ts';
+import { askAs, change, reload, signOut, useToday } from '../session.ts';
 import { DeleteAccount } from '../ui/DeleteAccount.tsx';
 import { Field, Form, Names } from '../ui/Form.tsx';
 import { Page } from '../ui/Page.tsx';
@@ -29,6 +30,9 @@ export default function Profile() {
               const called = { username: username.trim(), first: first.trim(), last: last.trim() };
               await askAs('/me', called);
               change(called satisfies Partial<Player>);
+              // The boards have the name they had.
+              forget('/boards');
+              reload();
             }}
           >
             <Field

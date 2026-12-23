@@ -17,7 +17,10 @@
 }
 
 .play > header h1 {
+  overflow: clip visible;
   font-size: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .play > header > .btn {
@@ -36,19 +39,36 @@
   box-shadow: none;
 }
 
-/* A game has all the room there is, and sizes itself by it. */
-.stage {
+/* A game has all the room there is, and sizes itself by it. It lies over that room, as a row that
+   held it would try it at another height first, and all of it would be sized twice at each touch.
+   Safari before 18.2 loses its place where it lies over the row itself. */
+.play:has(> .room) {
+  grid-template-rows: auto minmax(420px, 1fr);
+}
+
+.room {
   position: relative;
-  min-height: 420px;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
   container-type: size;
 }
 
+/* Between the page's buttons and the game, which may come down to the page's very edge. It takes no
+   room of the game's, and stays in sight where the page scrolls. */
 .stage > .error {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  text-align: center;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  width: fit-content;
+  height: 20px;
+  margin: -16px auto -4px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  pointer-events: none;
 }
 
 .over {
@@ -115,6 +135,11 @@
 
   .app > .play {
     min-height: 100dvh;
+  }
+
+  /* Nothing has to be kept clear of them, and a page kept so jumps as its buttons get focus. */
+  html:has(.play) {
+    scroll-padding: 0;
   }
 }
 

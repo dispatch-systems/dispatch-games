@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { Overview, Report } from '../../api.ts';
 import { GAMES } from '../../games/index.ts';
 import { ask } from '../ask.ts';
@@ -26,6 +26,10 @@ export function Reports({ all, again }: Looked) {
       () => ask(`/admin/reports/${report.id}`, { remove }),
     );
   };
+  // The second click of a double one is on the report that came up in its place.
+  const once = (then: () => void) => (event: MouseEvent) => {
+    if (event.detail < 2) then();
+  };
   if (!all.reports.length) return <p className="dim">No reports</p>;
   return (
     <>
@@ -44,11 +48,19 @@ export function Reports({ all, again }: Looked) {
                 </button>
               )}
               {report.kind === 'scores' && (
-                <button type="button" className="btn slim" onClick={() => settle(report, true)}>
+                <button
+                  type="button"
+                  className="btn slim"
+                  onClick={once(() => settle(report, true))}
+                >
                   Remove scores
                 </button>
               )}
-              <button type="button" className="btn second slim" onClick={() => settle(report)}>
+              <button
+                type="button"
+                className="btn second slim"
+                onClick={once(() => settle(report))}
+              >
                 {report.kind === 'dsp' ? 'Done' : 'Ignore'}
               </button>
             </span>

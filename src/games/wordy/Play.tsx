@@ -1,40 +1,47 @@
 import { Delete } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
+import { Key } from '../shared/Key.tsx';
 import { useEnd } from '../shared/useEnd.ts';
 import { KEYS, letterMarks, typing } from './board.ts';
 import { Cell, said, Sign } from './Cell.tsx';
-import guesses from './guesses.txt?raw';
 import { LETTERS } from './rules.ts';
 import type { WordyBoard } from './server.ts';
-
-/** The words a guess may be, so one that isn't is never sent. */
-const WORDS = new Set(guesses.trim().split('\n'));
+import { isGuess } from './words.ts';
 
 export function Play({ board, send, finish, contrast, covered }: Playing<WordyBoard>) {
-  // Letters are typed for one guess, and gone with it.
-  const [{ turn, letters }, setTyped] = useState({ turn: 0, letters: '' });
-  const typed = turn === board.turn ? letters : '';
+  /** The letters typed for each guess, by its turn. */
+  const [letters, setLetters] = useState<Record<number, string>>({});
+  const typed = letters[board.turn] ?? '';
   // Counted, so that the row shakes again.
   const [refused, setRefused] = useState({ times: 0, isWord: true });
-  const [sending, setSending] = useState(false);
+  /** The turn whose guess is being answered. It is answered once the board is at the next, in the
+   * same moment, so that no letter falls between the two. */
+  const [sent, setSent] = useState<number>();
+  const sending = sent === board.turn;
   /** The rows from here on are guessed on this page, and turn their marks over. */
   const [first] = useState(board.guesses.length);
   const last = useRef<HTMLDivElement>(null);
   const over = !!board.result;
 
   async function press(key: string) {
-    if (over || sending) return;
+    if (over) return;
     if (key !== 'Enter') {
-      setTyped({ turn: board.turn, letters: typing(typed, key) });
+      // While a guess is answered, they are for the one after it.
+      const turn = board.turn + (sending ? 1 : 0);
+      setLetters((all) => ({ ...all, [turn]: typing(all[turn] ?? '', key) }));
       return setRefused({ times: 0, isWord: true });
     }
-    const isWord = typed.length < LETTERS || WORDS.has(typed);
+    if (sending) return;
+    const isWord = typed.length < LETTERS || isGuess(typed);
     if (typed.length < LETTERS || !isWord)
       return setRefused(({ times }) => ({ times: times + 1, isWord }));
-    setSending(true);
-    await send('guess', { word: typed }).catch(() => undefined);
-    setSending(false);
+    setSent(board.turn);
+    const after = await send('guess', { word: typed }).catch(() => undefined);
+    setSent(undefined);
+    // The word stays where it wasn't sent, and where another tab was ahead with another.
+    if (!after?.guesses.some(({ word }) => word === typed))
+      setLetters({ [after?.turn ?? board.turn]: typed });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -106,26 +113,20 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
               </button>
             )}
             {[...letters].map((letter) => (
-              <button
+              <Key
                 key={letter}
-                type="button"
                 className={keys.get(letter)}
                 aria-label={said(letter, keys.get(letter))}
-                onClick={() => void press(letter)}
+                onPress={() => void press(letter)}
               >
                 {letter}
                 {contrast && <Sign mark={keys.get(letter)} />}
-              </button>
+              </Key>
             ))}
             {row === 2 && (
-              <button
-                type="button"
-                className="wide"
-                aria-label="Delete"
-                onClick={() => void press('Backspace')}
-              >
+              <Key className="wide" aria-label="Delete" onPress={() => void press('Backspace')}>
                 <Delete size={20} />
-              </button>
+              </Key>
             )}
           </div>
         ))}

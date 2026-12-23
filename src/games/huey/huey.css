@@ -44,13 +44,17 @@
   outline-offset: 5px;
 }
 
-.wheel canvas {
+/* Every color at full brightness, as wheel.ts places them. It is painted once, and the slider
+   only darkens what was. */
+.wheel .colors {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fff, #fff0),
+    conic-gradient(from 60deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
   pointer-events: none;
+  will-change: filter;
 }
 
 .huey .pin {

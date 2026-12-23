@@ -1,15 +1,17 @@
 import { Fragment, lazy, useEffect, type ComponentType } from 'react';
 import { addressOf, GAMES } from '../games/index.ts';
 import { Play } from './play/Play.tsx';
-import { screensOf } from './play/screens.ts';
+import { loadScreens } from './play/screens.ts';
 import { Boards } from './pages/Boards.tsx';
 import { Front } from './pages/Front.tsx';
-import { Home } from './pages/Home.tsx';
+import { Home, nextOf } from './pages/Home.tsx';
 import { Join } from './pages/Join.tsx';
 import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { Forgot } from './pages/Forgot.tsx';
+import { afterPaint } from './paint.ts';
+import { part } from './part.ts';
 import { Elsewhere, usePath } from './route.tsx';
 import { reload, useSession, whose } from './session.ts';
 import { Unreachable } from './ui/Unreachable.tsx';
@@ -21,16 +23,25 @@ const LATER = {
   poster: () => import('./pages/Poster.tsx'),
   claim: () => import('./pages/Claim.tsx'),
 };
-const Admin = lazy(() => import('./admin/Admin.tsx'));
-const Claim = lazy(LATER.claim);
+const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
+const Claim = lazy(() => part(LATER.claim));
+
+/** Loads one before it is opened. Where it can't, that is left for when it is. */
+const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);
+/** Loads all there is to go to, so that going there shows it at once: the likeliest game first. */
+async function allAhead(next?: string) {
+  if (next) await ahead(() => loadScreens(next));
+  for (const { id } of GAMES) void ahead(() => loadScreens(id));
+  for (const page of Object.values(LATER)) void ahead(page);
+}
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
   '': Home,
   leaderboards: Boards,
-  players: lazy(LATER.players),
-  profile: lazy(LATER.profile),
-  poster: lazy(LATER.poster),
+  players: lazy(() => part(LATER.players)),
+  profile: lazy(() => part(LATER.profile)),
+  poster: lazy(() => part(LATER.poster)),
 };
 
 const gameAt = (first: string) => GAMES.find((game) => addressOf(game) === `/${first}`);
@@ -40,15 +51,15 @@ export function App() {
   const session = useSession();
   const [first = '', second] = usePath();
   const playing = session.is === 'player';
+  const game = gameAt(first);
   useEffect(() => {
-    if (!playing) return;
-    // So that going to one shows it at once.
-    const timer = setTimeout(() => {
-      for (const page of Object.values(LATER)) void page();
-      for (const { id } of GAMES) void screensOf(id);
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, [playing]);
+    // Loaded while someone signs in to play it. `early.ts` has asked for it where they are.
+    if (game) void ahead(() => loadScreens(game.id));
+  }, [game]);
+  const next = playing ? nextOf(session.today)?.id : undefined;
+  useEffect(() => {
+    if (playing) afterPaint(() => void allAhead(next));
+  }, [playing, next]);
 
   if (first === 'admin') return <Admin />;
   if (first === 'claim') return <Claim />;
@@ -60,10 +71,9 @@ export function App() {
     if (!first) return <Front />;
     if (first === 'forgot') return <Forgot />;
     // Any other address is a DSP's, or a page to come to once signed in.
-    const own = first === 'sign-in' || first in PAGES || gameAt(first);
+    const own = first === 'sign-in' || first in PAGES || game;
     return <SignIn key={first} code={own ? undefined : first} />;
   }
-  const game = gameAt(first);
   const Page = PAGES[first];
   return (
     // Nothing on a page is left there for someone else.

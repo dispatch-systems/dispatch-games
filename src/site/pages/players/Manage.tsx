@@ -1,9 +1,10 @@
 import { Crown, KeyRound, Pencil, Shield, UserX } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Mate, Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
-import { showAs } from '../../asked.ts';
-import { askAs, change, useToday } from '../../session.ts';
+import { Refusal } from '../../ask.ts';
+import { changeAt, showAs } from '../../asked.ts';
+import { askAs, change, reload, useToday } from '../../session.ts';
 import { Field, Form } from '../../ui/Form.tsx';
 import { Share } from '../../ui/Invite.tsx';
 import { Sheet } from '../../ui/Sheet.tsx';
@@ -14,11 +15,14 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
   const [doing, setDoing] = useState<'reset' | 'username' | 'owner' | 'remove'>();
   const [link, setLink] = useState('');
   const { id, username } = mate;
-  const ask = (what: string, sent: object = {}) => askAs(`/players/${id}/${what}`, sent);
+  const ask = (what: string, sent: object = {}) =>
+    changeAt('/players', askAs(`/players/${id}/${what}`, sent));
   const reset = async () => {
     const { token } = (await ask('reset')) as { token: string };
     setLink(`${location.origin}/r/${token}`);
   };
+  // Asked for once, however often it is tapped: each link ends the one before.
+  const asked = useRef<Promise<void>>(undefined);
 
   /** Shows someone as they now are, or without them. */
   const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
@@ -65,7 +69,11 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
         <Form
           action="Make owner"
           send={async (said) => {
-            await ask('owner', said);
+            await ask('owner', said).catch((failure: unknown) => {
+              // Its answer lost, they may be the owner now.
+              if (!(failure instanceof Refusal)) reload();
+              throw failure;
+            });
             show({ role: 'owner' }, { role: 'manager' });
             change({ role: 'manager' });
           }}
@@ -86,7 +94,10 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
           action={`Remove from ${me.dsp.code}`}
           danger
           send={async () => {
-            await ask('remove');
+            await ask('remove').catch((failure: unknown) => {
+              // They are gone already, as when the first answer was lost.
+              if (!(failure instanceof Refusal && failure.code === 'no_player')) throw failure;
+            });
             show(null);
           }}
         />
@@ -97,7 +108,10 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
   return (
     <Sheet title={username} close={close}>
       <div className="menu">
-        <button type="button" onClick={() => void reset().catch(() => setDoing('reset'))}>
+        <button
+          type="button"
+          onClick={() => void (asked.current ??= reset().catch(() => setDoing('reset')))}
+        >
           <KeyRound size={20} />
           Reset password
         </button>
@@ -116,7 +130,7 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
                     ...rest,
                     players: players.map((each) => (each.id === id ? { ...each, role } : each)),
                   }),
-                  () => ask('role', { role }),
+                  () => askAs(`/players/${id}/role`, { role }),
                 );
                 close();
               }}

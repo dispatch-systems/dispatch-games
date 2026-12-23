@@ -1,5 +1,5 @@
 import { Copy, Printer } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
 import type { Players } from '../../api.ts';
 import { useAsked } from '../asked.ts';
@@ -16,13 +16,13 @@ export function useInvite() {
   return { invite: answer?.invite, ...asked };
 }
 
-export const Qr = ({ of }: { of: string }) => (
+export const Qr = memo(({ of }: { of: string }) => (
   <img
     className="qr"
     src={`data:image/svg+xml,${encodeURIComponent(renderSVG(of, { border: 0 }))}`}
     alt="QR code"
   />
-);
+));
 
 /** A link as a picture to scan, as it reads, and to copy. */
 export function Share({ link, children }: { link: string; children?: ReactNode }) {

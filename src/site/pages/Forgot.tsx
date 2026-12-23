@@ -1,8 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { ask } from '../ask.ts';
+import { useEntering } from '../entering.ts';
 import { go, Link } from '../route.tsx';
-import { enter } from '../session.ts';
 import { EmailCode, type Proven } from '../ui/EmailCode.tsx';
 import { Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
@@ -31,6 +30,7 @@ export function Forgot() {
 function NewPassword({ proven: { pass, dsps } }: { proven: Proven }) {
   const [code, setCode] = useState(dsps[0]?.code);
   const dsp = dsps.find((each) => each.code === code);
+  const enterBy = useEntering();
   if (!dsp)
     return (
       <Solo back="/sign-in">
@@ -59,9 +59,9 @@ function NewPassword({ proven: { pass, dsps } }: { proven: Proven }) {
       )}
       <Form
         action="Save"
-        send={async (said) => {
-          await ask('/email/reset', { pass, code: dsp.code, password: said.password });
-          await enter();
+        send={async ({ password = '' }) => {
+          const by = { code: dsp.code, username: dsp.username, password };
+          await enterBy('/email/reset', { pass, ...by }, by);
           go('/', { instead: true });
         }}
       >

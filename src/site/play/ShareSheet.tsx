@@ -2,6 +2,7 @@ import { Copy, Download, Image as Picture, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../../games/index.ts';
 import type { Shared } from '../../games/screens.ts';
+import { afterPaint } from '../paint.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import './share-sheet.css';
 
@@ -28,9 +29,13 @@ export function ShareSheet({
     void document.fonts.ready.then(() => {
       if (!here) return;
       draw(on);
-      on.toBlob((blob) => {
-        if (here && blob) setPicture(new File([blob], `${game.name}.png`, { type: TYPE }));
-      }, TYPE);
+      // Making a file of it holds the page up, so the sheet is shown first.
+      afterPaint(() => {
+        if (!here) return;
+        on.toBlob((blob) => {
+          if (here && blob) setPicture(new File([blob], `${game.name}.png`, { type: TYPE }));
+        }, TYPE);
+      });
     });
     return () => {
       here = false;

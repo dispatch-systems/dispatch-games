@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { letterMarks, typing } from '../../src/games/wordy/board.ts';
 import { marks, type Mark } from '../../src/games/wordy/rules.ts';
 import { wordy, type WordyBoard } from '../../src/games/wordy/server.ts';
+import { isGuess } from '../../src/games/wordy/words.ts';
 import { Played } from './day.ts';
 
 const SHORT: Record<string, Mark> = { '2': 'right', '1': 'elsewhere', '0': 'absent' };
@@ -70,4 +72,11 @@ test('typing fills five letters and no more, and takes the last one back', () =>
   expect(['C', 'r', '1', 'a', 'Shift', 'n', 'e', 's'].reduce(typing, '')).toBe('crane');
   expect(typing('crane', 'Backspace')).toBe('cran');
   expect(typing('', 'Backspace')).toBe('');
+});
+
+test('a guess may be any word of the list, and no other', () => {
+  const words = readFileSync('src/games/wordy/guesses.txt', 'utf8').trim().split('\n');
+  for (const word of words.filter((_, i) => i % 5 === 0))
+    for (const each of [word, [...word].reverse().join('')])
+      expect(isGuess(each), each).toBe(words.includes(each));
 });

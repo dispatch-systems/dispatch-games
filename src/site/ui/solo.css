@@ -16,6 +16,12 @@
   background: var(--bg);
 }
 
+/* A long short code in it goes on a second line on the smallest phones. */
+.solo .btn {
+  text-align: center;
+  white-space: normal;
+}
+
 .prev {
   display: flex;
   align-items: center;

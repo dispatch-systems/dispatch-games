@@ -1,21 +1,25 @@
 import { Delete, Lightbulb } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
+import { Key } from '../shared/Key.tsx';
 import { useEnd } from '../shared/useEnd.ts';
 import { Attempt } from './Attempt.tsx';
 import { BLANK, cursor, enter, wrong, type Entry } from './entry.ts';
 import { Hints } from './Hints.tsx';
 import type { VaultBoard } from './server.ts';
 
-const KEYS = [...'123456789', 'Backspace', '0', 'Enter'];
+const DIGITS = [...'123456789', 'Backspace', '0'];
 
 export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const { guesses, limit, hints } = board;
-  // Digits are entered for one attempt, and gone with it.
-  const [entered, setEntered] = useState<Entry & { attempt: number }>({ attempt: 0, code: BLANK });
-  const entry = entered.attempt === guesses.length ? entered : { code: BLANK };
+  /** The digits entered for each attempt. */
+  const [entries, setEntries] = useState<Record<number, Entry>>({});
+  const entry = entries[guesses.length] ?? { code: BLANK };
   const [fault, setFault] = useState<string>();
-  const [sending, setSending] = useState(false);
+  /** The attempt being answered. It is once the board has it, in the same moment, so that no digit
+   * falls between the two. */
+  const [sent, setSent] = useState<number>();
+  const sending = sent === guesses.length;
   const [hinting, setHinting] = useState(false);
   /** The attempts from here on are made on this page, and come in as they are. */
   const [first] = useState(guesses.length);
@@ -23,13 +27,15 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const over = !!board.result;
   useEnd(over, last, finish);
 
-  const change = (next: Entry) => {
-    if (over || sending) return;
-    setEntered({ ...next, attempt: guesses.length });
+  const change = (next: (entry: Entry) => Entry) => {
+    if (over) return;
+    // While an attempt is answered, they are for the one after it.
+    const attempt = guesses.length + (sending ? 1 : 0);
+    setEntries((all) => ({ ...all, [attempt]: next(all[attempt] ?? { code: BLANK }) }));
     setFault(undefined);
   };
   async function press(key: string) {
-    if (key !== 'Enter') return change(enter(entry, key));
+    if (key !== 'Enter') return change((entry) => enter(entry, key));
     if (over || sending) return;
     const { code } = entry;
     const why = wrong(
@@ -38,14 +44,17 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
     );
     setFault(why);
     if (why) return;
-    setSending(true);
-    await send('guess', { code }).catch(() => undefined);
-    setSending(false);
+    setSent(guesses.length);
+    const after = await send('guess', { code }).catch(() => undefined);
+    setSent(undefined);
+    // The code stays where it wasn't sent, and where another tab was ahead with another.
+    if (!after?.guesses.some((guess) => guess.code === code))
+      setEntries({ [(after ?? board).guesses.length]: entry });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (covered || hinting || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!KEYS.includes(event.key)) return;
+    if (event.key !== 'Enter' && !DIGITS.includes(event.key)) return;
     if (event.key === 'Enter') {
       // One of the page's other buttons is pressed by it.
       const { target } = event;
@@ -72,7 +81,7 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
               type="button"
               aria-pressed={!over && cursor(entry) === at}
               aria-label={`Digit ${at + 1}${digit === '-' ? '' : `, ${digit}`}`}
-              onClick={() => change({ ...entry, picked: at })}
+              onClick={() => !sending && change((entry) => ({ ...entry, picked: at }))}
             >
               {digit === '-' ? '' : digit}
             </button>
@@ -84,7 +93,13 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
         <div className="tries">
           <header>
             <strong role="status">{left === 1 ? '1 attempt left' : `${left} attempts left`}</strong>
-            <button type="button" className="btn second slim" onClick={() => setHinting(true)}>
+            <button
+              type="button"
+              className="btn second slim"
+              // The keyboard stays with the game.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setHinting(true)}
+            >
               <Lightbulb size={17} />
               {hints.length ? `Hints (${hints.length})` : 'Hint'}
             </button>
@@ -96,17 +111,18 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
           </ol>
         </div>
         <div className="pad" inert={over}>
-          {KEYS.map((key) => (
-            <button
+          {DIGITS.map((key) => (
+            <Key
               key={key}
-              type="button"
-              className={key === 'Enter' ? 'btn' : undefined}
               aria-label={key === 'Backspace' ? 'Delete' : undefined}
-              onClick={() => void press(key)}
+              onPress={() => void press(key)}
             >
-              {key === 'Backspace' ? <Delete size={24} /> : key === 'Enter' ? 'Unlock' : key}
-            </button>
+              {key === 'Backspace' ? <Delete size={24} /> : key}
+            </Key>
           ))}
+          <button type="button" className="btn" onClick={() => void press('Enter')}>
+            Unlock
+          </button>
         </div>
       </div>
       {hinting && <Hints board={board} send={send} close={() => setHinting(false)} />}

@@ -1,9 +1,9 @@
 import { Check, QrCode } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { Mate, Players as Everyone } from '../../api.ts';
 import { useAsked } from '../asked.ts';
 import { Elsewhere } from '../route.tsx';
-import { many, on } from '../say.ts';
+import { many } from '../say.ts';
 import { useToday } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
@@ -61,21 +61,12 @@ export default function Players() {
           <h2>{many(answer.players.length, 'player')}</h2>
           <ul className="list">
             {answer.players.map((mate) => (
-              <li key={mate.id}>
-                <span className="who">
-                  <strong>{mate.username}</strong>
-                  {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
-                </span>
-                <span className="fact strong">{ROLES[mate.role]}</span>
-                <span className="fact joined">Joined {on(mate.joined)}</span>
-                {mayManage(mate) ? (
-                  <button type="button" className="btn second slim" onClick={() => setOpen(mate)}>
-                    Manage
-                  </button>
-                ) : (
-                  <i className="slim" />
-                )}
-              </li>
+              <Line
+                key={mate.id}
+                mate={mate}
+                joined={on(mate.joined)}
+                manage={mayManage(mate) ? setOpen : undefined}
+              />
             ))}
           </ul>
         </>
@@ -85,4 +76,43 @@ export default function Players() {
       {typeof open === 'object' && <Manage mate={open} close={close} />}
     </Page>
   );
+}
+
+interface LineProps {
+  mate: Mate;
+  /** When, which is said otherwise on another day. */
+  joined: string;
+  manage?: (mate: Mate) => void;
+}
+/** Someone at the DSP. There can be hundreds, so each is drawn again only when it changes. */
+const Line = memo(({ mate, joined, manage }: LineProps) => (
+  <li>
+    <span className="who">
+      <strong>{mate.username}</strong>
+      {mate.first + mate.last && <small>{`${mate.first} ${mate.last}`.trim()}</small>}
+    </span>
+    <span className="fact strong">{ROLES[mate.role]}</span>
+    <span className="fact joined">Joined {joined}</span>
+    {manage ? (
+      <button
+        type="button"
+        className="btn second slim"
+        aria-label={`Manage ${mate.username}`}
+        onClick={() => manage(mate)}
+      >
+        Manage
+      </button>
+    ) : (
+      <i className="slim" />
+    )}
+  </li>
+));
+
+/** A day of this year, or of another: Dec 4, or Dec 4, 2025. */
+function on(time: number) {
+  const day = new Date(time).toDateString();
+  const today = new Date().toDateString();
+  if (day === today) return 'today';
+  const [, month, date, year] = day.split(' ');
+  return `${month} ${Number(date)}${today.endsWith(year!) ? '' : `, ${year}`}`;
 }

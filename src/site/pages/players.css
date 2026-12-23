@@ -32,8 +32,15 @@
     padding: 0 12px;
   }
 
+  /* There can be hundreds, and few are in sight. The rest are taken to be as high as these. One
+     with its button in focus isn't cut off where the button's outline goes past it. */
+  .players .list li:not(:focus-within) {
+    content-visibility: auto;
+    contain-intrinsic-height: 63.6px;
+  }
+
   .players .list .who {
-    flex: 1 1 40%;
+    flex: 1 1 30%;
   }
 
   .players .list .joined {

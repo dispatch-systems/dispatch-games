@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
+import { changeAt } from '../../asked.ts';
 import { many } from '../../say.ts';
 import { askAs, change, deleteWith, useToday } from '../../session.ts';
 import { DspFields, Field, Form } from '../../ui/Form.tsx';
@@ -26,7 +27,10 @@ export function EditDsp({ everyone, close }: { everyone: Players; close: () => v
       <Form
         action="Save"
         send={async ({ name = '', code = '', station = '' }) => {
-          const { waiting } = await askAs<{ waiting: boolean }>('/dsp', { name, code, station });
+          const { waiting } = await changeAt(
+            '/players',
+            askAs<{ waiting: boolean }>('/dsp', { name, code, station }),
+          );
           const called = {
             name: name.trim(),
             code: code.trim().toUpperCase(),

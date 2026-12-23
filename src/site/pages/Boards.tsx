@@ -33,10 +33,11 @@ export function Boards() {
   const [asked, setAsked] = useState(last);
   const [seen, setSeen] = useState<{ board: Leaderboard; without: string }>();
   const { who, game, period } = asked;
-  // The API makes each again once a minute.
+  // As long as the API keeps one before it makes it again.
+  const minutes = period === 'all' && who !== 'dsp' ? 5 : 1;
   const { answer, failed, again } = useAsked<Leaderboard>(
     `/boards/${who}/${game}/${period}`,
-    60_000,
+    minutes * 60_000,
   );
   const ask = (change: Partial<Asked>) => setAsked((last = { ...asked, ...change }));
 

@@ -43,6 +43,28 @@ export function useAsked<Answer>(path: string, fresh = 0) {
   };
 }
 
+/** Waits for a change to what the API answers at `path`. Where its answer is lost it may have made
+ * it, so it is asked how that is. */
+export async function changeAt<Answer>(path: string, sending: Promise<Answer>) {
+  try {
+    return await sending;
+  } catch (failure) {
+    if (!(failure instanceof Refusal)) void read(path);
+    throw failure;
+  }
+}
+
+/** Waits for something done by the link at `path`, which is shown as ended where it has since. */
+export async function through<Answer>(path: string, sending: Promise<Answer>) {
+  try {
+    return await sending;
+  } catch (failure) {
+    if (failure instanceof Refusal && /^no_(invite|reset)$/.test(failure.code))
+      tellFailed(path, failure.code);
+    throw failure;
+  }
+}
+
 /** Shows a change to the answer at `path` while `send` has the API make it. Changes go one after
  * another, as one may undo the one before. After the last of them the API says how it is. */
 export async function showAs<Answer>(

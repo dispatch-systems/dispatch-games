@@ -40,9 +40,9 @@ may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
 
 `screens.tsx` is what the site shows of it (`src/games/screens.ts`): the day while it is played and
 once it is over, how to play, and what is shared. The site has the rest of a game's page, which is
-the same for each: its buttons, statistics, result and places. A game is loaded when it is opened,
-and is given the room that is left on the page, which it sizes itself by. What more than one game
-draws is in `src/games/shared/`.
+the same for each: its buttons, statistics, result and places. A game is loaded apart from the
+page it is opened from, once that page is up, and is given the room that is left on its own, which
+it sizes itself by. What more than one game draws is in `src/games/shared/`.
 
 A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
 from the list items used least.
