@@ -44,6 +44,19 @@
   gap: 14px;
 }
 
+.front-name nav {
+  position: absolute;
+  inset: auto 0 10px;
+  display: flex;
+  justify-content: center;
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.front-name nav a {
+  padding: 8px 12px;
+}
+
 .front-name .btn {
   min-height: 70px;
   padding: 0 38px;
@@ -82,7 +95,7 @@
   .front-name {
     display: grid;
     justify-content: stretch;
-    padding: 34px 24px 30px;
+    padding: 34px 24px 58px;
     border-radius: 32px 32px 0 0;
   }
 
