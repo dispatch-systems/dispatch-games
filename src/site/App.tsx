@@ -44,19 +44,19 @@ export function App() {
   const session = useSession();
   const [first = '', second] = usePath();
   const playing = session.is === 'player';
+  const game = gameAt(first);
+  useEffect(() => {
+    // Loaded while the API says who is here.
+    if (game) ahead(() => loadScreens(game.id));
+  }, [game]);
   const next = playing ? nextOf(session.today)?.id : undefined;
   useEffect(() => {
-    if (next) ahead(() => loadScreens(next));
-  }, [next]);
-  useEffect(() => {
     if (!playing) return;
-    // So that going to one shows it at once.
-    const timer = setTimeout(() => {
-      for (const page of Object.values(LATER)) ahead(page);
-      for (const { id } of GAMES) ahead(() => loadScreens(id));
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, [playing]);
+    // So that going to one shows it at once: the likeliest first, and then all of them.
+    if (next) ahead(() => loadScreens(next));
+    for (const { id } of GAMES) ahead(() => loadScreens(id));
+    for (const page of Object.values(LATER)) ahead(page);
+  }, [playing, next]);
 
   if (first === 'admin') return <Admin />;
   if (first === 'claim') return <Claim />;
@@ -68,10 +68,9 @@ export function App() {
     if (!first) return <Front />;
     if (first === 'forgot') return <Forgot />;
     // Any other address is a DSP's, or a page to come to once signed in.
-    const own = first === 'sign-in' || first in PAGES || gameAt(first);
+    const own = first === 'sign-in' || first in PAGES || game;
     return <SignIn key={first} code={own ? undefined : first} />;
   }
-  const game = gameAt(first);
   const Page = PAGES[first];
   return (
     // Nothing on a page is left there for someone else.
