@@ -14,17 +14,20 @@ const SESSIONS = 400;
 export async function forgetOld(db: D1Database, now: number) {
   const day = (count: number) => daysFrom(dayAt(now), -count);
   await db.batch([
-    db.prepare('DELETE FROM plays WHERE day<?').bind(day(PLAYS)),
-    // A day is longer than a month and `all`, which stay.
+    // Looked up by player here and by day there, so the days and months that stay aren't read.
     db
-      .prepare("DELETE FROM scores WHERE period>'2' AND period<? AND length(period)=10")
+      .prepare('DELETE FROM plays WHERE player IN (SELECT id FROM players) AND day<?')
+      .bind(day(PLAYS)),
+    db
+      .prepare('DELETE FROM scores WHERE period IN (SELECT day FROM days WHERE day<?)')
       .bind(day(PLAYS)),
     db.prepare('DELETE FROM moved WHERE period<? AND length(period)=10').bind(day(PLAYS)),
     db.prepare('DELETE FROM players WHERE removed_at<?').bind(now - REMOVED * DAY),
     db
       .prepare(
-        `DELETE FROM dsps WHERE verified=0 AND created_at<? AND id NOT IN (
-           SELECT dsp FROM players JOIN plays ON plays.player=players.id WHERE plays.day>=?
+        `DELETE FROM dsps WHERE verified=0 AND created_at<? AND NOT EXISTS (
+           SELECT 1 FROM players JOIN plays ON plays.player=players.id
+           WHERE players.dsp=dsps.id AND plays.day>=?
          )`,
       )
       .bind(now - IDLE * DAY, day(IDLE)),
