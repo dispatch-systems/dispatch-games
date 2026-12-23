@@ -52,6 +52,8 @@ export class Browser {
   /** The player whose it is, where a test made them. */
   id = 0;
   cookie = '';
+  /** What the Worker is given for its database. */
+  db = DB;
   async fetch(path: string, init: RequestInit = {}) {
     const headers = {
       cookie: this.cookie,
@@ -60,7 +62,7 @@ export class Browser {
       ...(init.headers as object),
     };
     const request = new Request(ORIGIN + path, { ...init, headers });
-    const response = await worker.fetch(request as never, testEnv);
+    const response = await worker.fetch(request as never, { ...testEnv, DB: this.db });
     const cookies = response.headers.getSetCookie();
     if (cookies.length) this.cookie = cookies.map((each) => each.split(';')[0]!).join('; ');
     return response;
