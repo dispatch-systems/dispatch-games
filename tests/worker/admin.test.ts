@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Overview } from '../../src/worker/admin.ts';
+import { move } from '../../src/worker/plays.ts';
 import { digest } from '../../src/worker/tokens.ts';
-import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer } from './site.ts';
+import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
 
 const at = (time: string) => vi.setSystemTime(time);
 beforeAll(fillLists);
@@ -118,6 +119,20 @@ test('a hidden game is shown to nobody, and what is left of a list is counted', 
   expect(
     await players[0]!.move('wordy', 'guess', { day: '2030-01-10' }, 0, { word: 'crane' }),
   ).toMatchObject({ error: 'no_game_today' });
+  // A move that was being made as it was hidden isn't kept.
+  await browser.post('/api/admin/games/wordy', { shown: true });
+  const { me } = await players[0]!.today();
+  const hiding = meanwhile(() =>
+    DB.prepare(
+      `INSERT INTO hidden VALUES ('wordy')
+    ON CONFLICT DO NOTHING`,
+    ).run(),
+  );
+  const sent = { day: '2030-01-10', turn: 0, word: 'crane' };
+  await expect(
+    move(hiding, me, { game: 'wordy', name: 'guess' }, sent, Date.now()),
+  ).rejects.toMatchObject({ code: 'moved' });
+  expect((await DB.prepare('SELECT * FROM plays').all()).results).toEqual([]);
   const { games } = await overview(browser);
   expect(games.find(({ game }) => game === 'wordy')).toMatchObject({ shown: false, left: 18 });
   expect(games.find(({ game }) => game === 'huey')).toMatchObject({ shown: true, left: null });

@@ -188,12 +188,14 @@ export async function move(
   const key = [player.id, day, game, stamp] as const;
   // What follows from the move is written only if the move was: the stamp says it is this one.
   const made = 'EXISTS (SELECT 1 FROM plays WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?4)';
+  // The platform owner may have hidden the game since it was read.
+  const open = 'NOT EXISTS (SELECT 1 FROM hidden WHERE game=?3)';
   const writes = row
     ? [
         db
           .prepare(
             `UPDATE plays SET play=?5, points=?6, stamp=?4
-             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?7`,
+             WHERE player=?1 AND day=?2 AND game=?3 AND stamp=?7 AND ${open}`,
           )
           .bind(...key, list(after), points, row.stamp),
       ]
@@ -201,7 +203,7 @@ export async function move(
         db
           .prepare(
             `INSERT INTO plays (player, day, game, stamp, play, points)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING`,
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${open} ON CONFLICT DO NOTHING`,
           )
           .bind(...key, list(after), points),
         db

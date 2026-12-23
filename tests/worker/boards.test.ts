@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { leaderboard, type Leaderboard } from '../../src/worker/boards.ts';
-import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer } from './site.ts';
+import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
 
 const DAY = '2030-01-10';
 const PERIODS = [DAY, '2030-01', 'all'];
@@ -75,20 +75,22 @@ test('a board that was ended while it was being made is not kept', async () => {
   const { players } = await dspOf([10]);
   const { me } = await players[0]!.today();
   // The platform owner acts just after the scores are read.
-  const slow = new Proxy(DB, {
-    get: (db, name) => {
-      const value = db[name as keyof D1Database] as (...given: unknown[]) => unknown;
-      if (name !== 'batch') return value.bind(db);
-      return async (...given: unknown[]) => {
-        const read = await value.apply(db, given);
-        await DB.prepare('DELETE FROM boards').run();
-        return read;
-      };
-    },
-  });
+  const slow = meanwhile(() => DB.prepare('DELETE FROM boards').run());
   const asked = { who: 'all', game: 'wordy', period: 'today' };
   expect(points(await leaderboard(slow, me, asked, Date.now()))).toEqual([10]);
   expect((await DB.prepare('SELECT * FROM boards').all()).results).toEqual([]);
+});
+
+test('the first making of a board is kept, though others began one meanwhile', async () => {
+  const { players } = await dspOf([10]);
+  const { me } = await players[0]!.today();
+  const asked = { who: 'all', game: 'wordy', period: 'today' };
+  // Everyone else who asked is still waiting when the first has it.
+  const stopped = meanwhile(() => Promise.reject(new Error('stopped')));
+  const busy = meanwhile(() => leaderboard(stopped, me, asked, Date.now()).catch(() => undefined));
+  await leaderboard(busy, me, asked, Date.now());
+  const saved = await DB.prepare('SELECT data FROM boards').first<{ data: string }>();
+  expect(JSON.parse(saved!.data)).toMatchObject({ count: 1 });
 });
 
 test('past the fiftieth, a player still sees their place', async () => {

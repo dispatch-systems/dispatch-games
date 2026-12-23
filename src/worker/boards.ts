@@ -118,8 +118,9 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
 }
 
 /** Each board of `wanted`, no more than a minute old. Of many asking for an old one, the first
- * makes it again and the others are given it as it was. What is made is kept only if nothing
- * ended it meanwhile, as what the platform owner does ends them all. */
+ * makes it again and the others are given it as it was. Where there is none yet each makes it, all
+ * under the first one's stamp, so however many ask it is kept. What is made is kept only if
+ * nothing ended it meanwhile, as what the platform owner does ends them all. */
 async function boards(db: D1Database, wanted: Which[], now: number) {
   const keyOf = ({ of, period, game }: Which) => `${of} ${period} ${game}`;
   const { results } = await db
@@ -135,20 +136,23 @@ async function boards(db: D1Database, wanted: Which[], now: number) {
       const saved = results.find((row) => row.key === key);
       if (saved && saved.made_at > now - FRESH) return JSON.parse(saved.data) as Made;
       const stamp = crypto.getRandomValues(new Uint32Array(1))[0]!;
-      const { meta } = await db
+      const making = await db
         .prepare(
           `INSERT INTO boards (key, made_at, stamp) VALUES (?, ?, ?)
-           ON CONFLICT DO UPDATE SET made_at=excluded.made_at, stamp=excluded.stamp
-           WHERE stamp IS ? OR data IS NULL`,
+           ON CONFLICT DO UPDATE SET made_at=iif(data IS NULL, made_at, excluded.made_at),
+             stamp=iif(data IS NULL, stamp, excluded.stamp)
+           WHERE stamp IS ? OR data IS NULL
+           RETURNING stamp`,
         )
         .bind(key, now, stamp, saved?.stamp ?? null)
-        .run();
-      if (saved && !meta.changes) return JSON.parse(saved.data) as Made;
+        .first<{ stamp: number }>();
+      if (saved && !making) return JSON.parse(saved.data) as Made;
       const made = await make(db, which);
-      await db
-        .prepare('UPDATE boards SET data=? WHERE key=? AND stamp=?')
-        .bind(JSON.stringify(made), key, stamp)
-        .run();
+      if (making)
+        await db
+          .prepare('UPDATE boards SET data=? WHERE key=? AND stamp=?')
+          .bind(JSON.stringify(made), key, making.stamp)
+          .run();
       return made;
     }),
   );

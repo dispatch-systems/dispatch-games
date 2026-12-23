@@ -139,6 +139,20 @@ export const earn = (
     .bind(player.id, game, points, share, JSON.stringify(periods))
     .run();
 
+/** The database, where `happens` does so each time several things have been read or written. */
+export const meanwhile = (happens: () => Promise<unknown>) =>
+  new Proxy(DB, {
+    get: (db, name) => {
+      const value = db[name as keyof D1Database] as (...given: unknown[]) => unknown;
+      if (name !== 'batch') return value.bind(db);
+      return async (...given: unknown[]) => {
+        const answer = await value.apply(db, given);
+        await happens();
+        return answer;
+      };
+    },
+  });
+
 /** What a day of a game was drawn as, answer and all. */
 export async function drawn<Day>(game: string, day: string) {
   const row = await DB.prepare('SELECT data FROM days WHERE game=? AND day=?')
