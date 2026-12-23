@@ -632,6 +632,11 @@ describe('in a dashboard', () => {
   const MARIA = { dsp: 'dsp-1', member: 'maria' };
   const DEVON = { dsp: 'dsp-1', member: 'devon' };
   const ADDRESS = 'https://nllg.dashboard.test';
+  /** The day of someone who is still at the dashboard's own DSP. */
+  const dayThere = (id: number, wordy?: Board) => {
+    const { me, ...rest } = day(id, wordy);
+    return { ...rest, me: { ...me, home: ADDRESS } };
+  };
   const holder = {
     postMessage: ({ dispatchGames, ...what }: { dispatchGames: 1 }, to: string) =>
       void heardBy.push([dispatchGames && what, to]),
@@ -655,7 +660,7 @@ describe('in a dashboard', () => {
   async function lets(id: number) {
     const sent = await gives('t');
     page.cookie = `signed-in=${id}`;
-    await sent.answer(day(id));
+    await sent.answer(dayThere(id));
   }
   const failed = () => new Promise((done) => (vi.advanceTimersByTime(5000), setImmediate(done)));
 
@@ -695,7 +700,7 @@ describe('in a dashboard', () => {
     // Back in the same browser, the last one here is still kept.
     site = await openIn('signed-in=1');
     const early = asked('/today');
-    await early.answer(day(1, board(1)));
+    await early.answer(dayThere(1, board(1)));
     expect(site.isShown()).toEqual({ is: 'unknown' });
     heardBy = [];
     // The day that was asked for early is used, and no ticket is.
@@ -711,7 +716,7 @@ describe('in a dashboard', () => {
     await lets(1);
     let site = await openIn('signed-in=1');
     await tells({ who: DEVON });
-    await asked('/today').answer(day(1));
+    await asked('/today').answer(dayThere(1));
     expect(site.isShown()).toEqual({ is: 'unknown' });
     await lets(2);
     expect(site.isShown().today?.me.id).toBe(2);
@@ -722,10 +727,28 @@ describe('in a dashboard', () => {
     expect(heardBy.pop()).toEqual([{ ticket: true }, ADDRESS]);
   });
 
+  test('one who has moved to another DSP since is let in anew, and never sees that one’s day', async () => {
+    await openIn();
+    await tells({ who: MARIA });
+    await lets(1);
+    // They opened the other's invite by themselves, in the same browser or not.
+    for (const last of [day(1), dayThere(1)]) {
+      kept.set('today', JSON.stringify(last));
+      const site = await openIn('signed-in=1');
+      await tells({ who: MARIA });
+      expect(site.isShown().today?.me.home).toBe(last.me.home ?? undefined);
+      await asked('/today').answer(day(1));
+      const arrival = { pass: 'p', dsp: day(1).me.dsp, username: 'maria_g', connects: false };
+      await (await gives('t')).answer({ arrival });
+      expect(site.isShown()).toEqual({ is: 'new', arrival });
+      kept.set('member', JSON.stringify({ who: MARIA, player: 1 }));
+    }
+  });
+
   test('a player who signed in by themselves isn’t taken for whoever is at the dashboard', async () => {
     const site = await openIn('signed-in=7');
     await tells({ who: MARIA });
-    await asked('/today').answer(day(7));
+    await asked('/today').answer(dayThere(7));
     expect(site.isShown()).toEqual({ is: 'unknown' });
   });
 
@@ -793,7 +816,7 @@ describe('in a dashboard', () => {
 
   test('someone new picks a username, and is not asked who they are again', async () => {
     const site = await openIn();
-    const arrival = { pass: 'p', dsp: day(1).me.dsp, username: 'maria_g', connects: true };
+    const arrival = { pass: 'p', dsp: dayThere(1).me.dsp, username: 'maria_g', connects: true };
     await tells({ who: MARIA });
     await (await gives('t')).answer({ arrival });
     expect(site.isShown()).toEqual({ is: 'new', arrival });
@@ -808,7 +831,7 @@ describe('in a dashboard', () => {
     expect(await taken).toBe('username_taken');
     const joining = site.arrive('join', { pass: 'p', username: 'maria_g2' });
     page.cookie = 'signed-in=3';
-    await asked('/dispatch/join').answer(day(3));
+    await asked('/dispatch/join').answer(dayThere(3));
     await joining;
     expect(site.isShown().today?.me.id).toBe(3);
   });
@@ -817,7 +840,7 @@ describe('in a dashboard', () => {
     let site = await openIn();
     await tells({ who: MARIA });
     // The browser kept no cookie.
-    await (await gives('t')).answer(day(1));
+    await (await gives('t')).answer(dayThere(1));
     expect(site.isShown()).toEqual({ is: 'unknown', failed: true });
     site = await openIn();
     await tells({ who: MARIA });

@@ -63,25 +63,20 @@ const playing = (answer: PlayerAnswer, reads?: Reads) =>
     return answer(asked);
   }, reads);
 
-/** Signs someone in and gives them their day, which they would ask for next. `gone` is what else the
- * browser no longer holds. */
-async function letIn({ db, now }: Asked, known: Known, gone: string[] = []) {
+/** Signs someone in and gives them their day, which they would ask for next. The platform owner may
+ * have been at the same browser before. */
+async function letIn({ db, now }: Asked, known: Known) {
   const reads = (who: Who) => todayReads(db, who, now);
   const { player, read, cookies } = await signIn(db, known, now, reads);
   // They are signed in whatever comes of it, and then ask for it themselves.
   const day = player.removed ? {} : await today(db, player, now, read).catch(() => ({}));
-  return json(day, { cookies: [...cookies, ...gone] });
+  return json(day, { cookies: [...cookies, admin.NO_COOKIE] });
 }
 /** The same for whoever `answer` names. */
 const signing =
   (answer: (asked: Asked) => Promise<Known>): Answer =>
   async (asked) =>
     letIn(asked, await answer(asked));
-/** The same for whoever is at a dashboard. The last one there may have been the platform owner. */
-const arriving =
-  (answer: (asked: Asked) => Promise<Known>): Answer =>
-  async (asked) =>
-    letIn(asked, await answer(asked), [admin.NO_COOKIE]);
 
 /** Answers the platform owner alone. */
 const owning =
@@ -170,15 +165,15 @@ const ROUTES = {
   'POST /api/dispatch/enter': async (asked) => {
     const { env, db, sent, now } = asked;
     const entered = await arrivals.enter(db, env.DISPATCH_SECRET!, sent, now);
+    if ('known' in entered) return letIn(asked, entered.known);
     // Whoever was there before is signed out, whichever of them it was.
-    if ('known' in entered) return letIn(asked, entered.known, [admin.NO_COOKIE]);
     if ('arrival' in entered) return json(entered, { cookies: [...NO_COOKIES, admin.NO_COOKIE] });
     return json({ admin: true }, { cookies: [...NO_COOKIES, entered.cookie] });
   },
-  'POST /api/dispatch/join': arriving(({ env, db, sent, now }) =>
+  'POST /api/dispatch/join': signing(({ env, db, sent, now }) =>
     arrivals.join(db, env.DISPATCH_SECRET!, sent, now),
   ),
-  'POST /api/dispatch/connect': arriving(({ env, db, sent, now }) =>
+  'POST /api/dispatch/connect': signing(({ env, db, sent, now }) =>
     arrivals.connect(db, env.DISPATCH_SECRET!, sent, now),
   ),
 

@@ -44,6 +44,10 @@ let member: Member | undefined;
 /** Whether whoever is signed in is who the site is for: in a dashboard that is who it says. */
 const isTheirs = () => !isFramed || (!!member?.player && member.player === signedInAs());
 
+/** Whether a day is of a DSP whose dashboard may show it. Whoever has moved to another DSP by
+ * themselves since a ticket let them in is someone new at the one they left. */
+const isHere = ({ me }: Today) => !isFramed || !!me.home;
+
 /** Whose what is shown is: another account's or DSP's isn't theirs to see. */
 export const whose = (me?: Player) => me && `${me.id} ${me.dsp.id}`;
 const shown = () =>
@@ -139,6 +143,7 @@ export async function load(given?: ReturnType<typeof askToday>): Promise<Today> 
   const isNews = () => read > outdated && signedInAs() === by;
   try {
     const today = await noticing(asked, isNews);
+    if (!isHere(today)) return await letIn();
     outdated = read;
     // A board that is open is as old as the day was.
     if (loaded && Date.now() - loaded > STALE) forget('/boards');
@@ -251,7 +256,7 @@ export function begin(script: string) {
 /** Shows the day of whoever is signed in as this browser last had it, and how it is now. */
 function open(by: number) {
   const today = recall<Today>('today');
-  if (today?.me.id === by && (boardOf(today)?.resetsAt ?? 0) > Date.now())
+  if (today?.me.id === by && isHere(today) && (boardOf(today)?.resetsAt ?? 0) > Date.now())
     set({ is: 'player', today });
   // A slow line may have had no room for it beside the site.
   const again = (failure: unknown) => {

@@ -145,8 +145,10 @@ function playerOf({ results: [row] }: D1Result) {
   return { player, renewed };
 }
 
-/** Who sent the request, and the cookies to renew theirs with when that is due. The database is a
- * trip away, so what `reads` asks of it goes along, and is given only once someone is signed in. */
+/** Who sent the request, and the cookies to renew theirs with when that is due. A page that doesn't
+ * say whose it asks for may be about to let in someone else, whose cookies those would replace. The
+ * database is a trip away, so what `reads` asks of it goes along, and is given only once someone is
+ * signed in. */
 export async function signedIn(
   db: D1Database,
   request: Request,
@@ -160,7 +162,7 @@ export async function signedIn(
   if (!found) throw new Fault('signed_out', 401);
   const { player, renewed } = found;
   meantFor(request, player.id);
-  if (renewed > now - RENEW) return { player, read };
+  if (renewed > now - RENEW || !request.headers.has('x-player')) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
   return { player, read, renew: kept(value, player.id) };
 }

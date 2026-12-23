@@ -419,10 +419,14 @@ test('only a signed-in player is answered, and only from the site itself', async
 
 test('a sign-in in use lasts, and is renewed once a month at most', async () => {
   const player = await makePlayer((await makeDsp()).id);
-  const renewed = async () => (await player.fetch('/api/today')).headers.get('set-cookie');
+  const headers = { 'x-player': String(player.id) };
+  const renewed = async (init: RequestInit = { headers }) =>
+    (await player.fetch('/api/today', init)).headers.get('set-cookie');
   at('2030-01-20');
   expect(await renewed()).toBeNull();
   at('2030-02-20');
+  // One that is asked for before anyone knows who is there may come after they are.
+  expect(await renewed({})).toBeNull();
   expect(await renewed()).toContain('Max-Age=34560000');
   expect(await renewed()).toBeNull();
   at('2031-02-20');

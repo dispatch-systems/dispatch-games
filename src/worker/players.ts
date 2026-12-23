@@ -98,11 +98,12 @@ export async function handOver(
   const [, taken] = await db.batch([
     db
       .prepare(
-        `UPDATE players SET role='manager' WHERE id=?1 AND dsp=?2 AND role='owner' AND EXISTS (
-           SELECT 1 FROM players mate WHERE mate.id=?3 AND mate.dsp=?2 AND mate.removed_at IS NULL
+        `UPDATE players SET role='manager' WHERE dsp=?1 AND id=?2 AND role='owner' AND ${UNLINKED}
+         AND EXISTS (
+           SELECT 1 FROM players mate WHERE mate.id=?3 AND mate.dsp=?1 AND mate.removed_at IS NULL
          )`,
       )
-      .bind(player.id, player.dsp.id, mate.id),
+      .bind(player.dsp.id, player.id, mate.id),
     db
       .prepare("UPDATE players SET role='owner' WHERE id=? AND dsp=? AND changes()=1")
       .bind(mate.id, player.dsp.id),
@@ -158,13 +159,18 @@ export async function editDsp(db: D1Database, player: Player, sent: Sent) {
   if (code !== dsp.code) await checkShortCode(db, code, dsp.id);
   if (dsp.verified) {
     const waiting = same ? null : JSON.stringify({ code, ...wanted });
-    await db.prepare('UPDATE dsps SET wanted=? WHERE id=?').bind(waiting, dsp.id).run();
+    await db
+      .prepare(`UPDATE dsps SET wanted=?2 WHERE id=?1 AND ${UNLINKED}`)
+      .bind(dsp.id, waiting)
+      .run();
     return { waiting: !same };
   }
   const { meta } = await coded(
     db
-      .prepare('UPDATE dsps SET code=?, name=?, station=? WHERE id=? AND verified=0')
-      .bind(code, wanted.name, wanted.station, dsp.id)
+      .prepare(
+        `UPDATE dsps SET code=?2, name=?3, station=?4 WHERE id=?1 AND verified=0 AND ${UNLINKED}`,
+      )
+      .bind(dsp.id, code, wanted.name, wanted.station)
       .run(),
   );
   if (!meta.changes) throw new Fault('changed', 409);

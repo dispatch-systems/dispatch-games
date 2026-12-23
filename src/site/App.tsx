@@ -1,6 +1,6 @@
 import { Fragment, lazy, useEffect, type ComponentType } from 'react';
 import { addressOf, GAMES } from '../games/index.ts';
-import { loadGame, loadPlay } from './play/screens.ts';
+import { loadGame, loadPlaying } from './play/screens.ts';
 import { Front } from './pages/Front.tsx';
 import { Home, nextOf } from './pages/Home.tsx';
 import { Join } from './pages/Join.tsx';
@@ -15,7 +15,7 @@ import { Unreachable } from './ui/Unreachable.tsx';
 
 /** Pages that few open first, each loaded on its own once the first is up. */
 const LATER = {
-  play: loadPlay,
+  playing: loadPlaying,
   boards: () => import('./pages/Boards.tsx'),
   players: () => import('./pages/Players.tsx'),
   profile: () => import('./pages/Profile.tsx'),
@@ -25,14 +25,12 @@ const LATER = {
   forgot: () => import('./pages/Forgot.tsx'),
   removed: () => import('./pages/Removed.tsx'),
   reset: () => import('./pages/Reset.tsx'),
-  anytime: () => import('./play/Anytime.tsx'),
 };
-const Anytime = lazy(() => part(LATER.anytime));
 const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
 const Arrive = lazy(() => part(() => import('./pages/Arrive.tsx')));
 const Claim = lazy(() => part(LATER.claim));
 const Forgot = lazy(() => part(LATER.forgot));
-const Play = lazy(() => part(LATER.play));
+const Playing = lazy(() => part(LATER.playing));
 const Removed = lazy(() => part(LATER.removed));
 const Reset = lazy(() => part(LATER.reset));
 
@@ -110,7 +108,6 @@ export function App() {
     return <SignIn key={first} code={own ? undefined : first} />;
   }
   const Page = PAGES[first];
-  const Playing = game && game.id in session.today.bests ? Anytime : Play;
   return (
     // Nothing on a page is left there for someone else.
     <Fragment key={whose(session.today.me)}>

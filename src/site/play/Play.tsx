@@ -18,8 +18,8 @@ import './play.css';
 /** The refusals that aren't the game's own: the board is behind, or the day is over. */
 const BEHIND = ['moved', 'no_game_today'];
 
-/** A game's page. */
-export default function Play({ id }: { id: string }) {
+/** A daily game's page. */
+export function Play({ id }: { id: string }) {
   const board = useToday().games[id];
   const game = GAMES.find((each) => each.id === id)!;
   // It may be hidden, or have nothing to draw a day from.

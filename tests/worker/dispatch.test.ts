@@ -164,6 +164,12 @@ test('whoever is let in takes the place of the one before, also of the platform 
   await browser.post('/api/dispatch/enter', { ticket: ticket() });
   await browser.post('/api/dispatch/join', { pass: arrival!.pass, username: 'late' });
   expect([await admin(browser), await today(browser)]).toEqual([401, 200]);
+  // Nor is the platform owner still there once someone signs in by themselves.
+  const { id } = (await dspOf(at.code))!;
+  const { username } = await withPassword(id);
+  await browser.post('/api/dispatch/enter', { ticket: ticket() });
+  await browser.post('/api/sign-in', { code: at.code, username, password: PASSWORD });
+  expect([await admin(browser), await today(browser)]).toEqual([401, 200]);
   // The platform owner is let in again whenever they come, so not for long.
   const left = await platformOwner();
   later(61 * MINUTE);
@@ -395,6 +401,15 @@ test('who owns a DSP that was off is as Dispatch says once it is on again', asyn
     DB.prepare("UPDATE players SET role='owner' WHERE id=?").bind(mate.browser.id),
   ]);
   Object.assign(at, { on: true, members });
+  // Also where the first try gets no further than that it is on.
+  const batch = DB.batch.bind(DB);
+  let calls = 0;
+  vi.spyOn(DB, 'batch').mockImplementation((statements) =>
+    ++calls === 2 ? Promise.reject(new Error('Lost.')) : batch(statements),
+  );
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(await at.sync()).toMatchObject({ status: 500 });
+  vi.restoreAllMocks();
   await at.sync();
   expect(await playerOf(first.browser.id)).toMatchObject({ role: 'owner' });
   expect(await playerOf(mate.browser.id)).toMatchObject({ role: 'manager' });
@@ -621,6 +636,39 @@ test('a password that was reset meanwhile makes no account anyone’s', async ()
   expect(await at.enter(maria)).toHaveProperty('arrival');
 });
 
+test('a DSP that is linked meanwhile is neither handed over nor given another short code', async () => {
+  const { at, id } = await claimed();
+  const owner = await makePlayer(id, { role: 'owner' });
+  const mate = await makePlayer(id);
+  await at.sync();
+  const admin = await platformOwner();
+  /** Does something as another links the two, just before it is written. */
+  const late = async (doing: () => Promise<{ status: number }>) => {
+    await DB.prepare('UPDATE dispatch_dsps SET dsp=NULL').run();
+    const batch = DB.batch.bind(DB);
+    let isDone = false;
+    vi.spyOn(DB, 'batch').mockImplementation(async (statements) => {
+      // What is read as they sign in comes first.
+      if (!isDone && (statements as unknown as { statement: string }[]).some(writes)) {
+        isDone = true;
+        await DB.prepare('UPDATE dispatch_dsps SET dsp=?').bind(id).run();
+      }
+      return batch(statements);
+    });
+    const { status } = await doing();
+    vi.restoreAllMocks();
+    expect(isDone).toBe(true);
+    return status;
+  };
+  const writes = ({ statement }: { statement: string }) =>
+    /^\s*UPDATE (players|dsps)/.test(statement);
+  expect(await late(() => owner.post(`/api/players/${mate.id}/owner`, {}))).toBe(409);
+  expect(await playerOf(owner.id)).toMatchObject({ role: 'owner' });
+  const anew = { link: false, seen: at.code };
+  expect(await late(() => admin.post(`/api/admin/dispatch/${at.id}`, anew))).toBe(409);
+  expect(await dspOf(at.code)).toMatchObject({ id });
+});
+
 test('a link that comes too late ends no other’s', async () => {
   const { at, id } = await claimed();
   const before = new Dashboard();
@@ -811,6 +859,17 @@ test('one who moved to another DSP is left there, and is new again at the one th
     status: 200,
   });
   expect((await browser.today()).me.dsp).toMatchObject({ code: other.code });
+});
+
+test('a DSP that has no station yet isn’t shown everyone as its own', async () => {
+  const at = new Dashboard();
+  at.station = '';
+  const { browser } = await at.player('speedy42');
+  await earn(await makePlayer((await makeDsp({ verified: true })).id), 'wordy', 5, ['all']);
+  await earn(browser, 'wordy', 3, ['all']);
+  later(6 * MINUTE);
+  const { rows } = await browser.get('/api/boards/station/wordy/all');
+  expect(rows).toMatchObject([{ points: 3, rank: 1, me: true }]);
 });
 
 test('Dispatch’s own page is told how far a member is, and where their DSP stands', async () => {

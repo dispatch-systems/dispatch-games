@@ -95,9 +95,10 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
     const { results } = await db.prepare(TEAMS).bind(period, game).all<One>();
     return { rows: results, steps: [], count: results.length };
   }
+  // A DSP may have none yet.
   const [, station] = of.split(':');
-  const from = station ? STATION : EVERYONE;
-  const given = station ? [period, game, station] : [period, game];
+  const from = station === undefined ? EVERYONE : STATION;
+  const given = station === undefined ? [period, game] : [period, game, station];
   const [best, scores] = await db.batch([
     db
       .prepare(

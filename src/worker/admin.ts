@@ -245,14 +245,17 @@ export async function link(db: D1Database, id: string, sent: Sent, now: number) 
     .bind(id, code)
     .first<{ id: number }>();
   if (!holder) throw new Fault('changed', 409);
-  if (sent.link === true) {
-    // Still so as each is written, or another's link may be ended for nothing.
-    const still = `EXISTS (
-      SELECT 1 FROM dispatch_dsps told JOIN dsps holder ON holder.code=told.code
-      WHERE told.id=?2 AND told.code=?3 AND told.is_on=1 AND told.dsp IS NULL AND holder.id=?1
-        AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?1 AND is_on=1)
-    )`;
-    const each = (write: string) => db.prepare(`${write} AND ${still}`).bind(holder.id, id, code);
+  const isLink = sent.link === true;
+  // Still so as each is written, or another's link or short code may be ended for nothing.
+  const still = `EXISTS (
+    SELECT 1 FROM dispatch_dsps told JOIN dsps holder ON holder.code=told.code
+    WHERE told.id=?2 AND told.code=?3 AND told.is_on=1 AND holder.id=?1
+      ${isLink ? 'AND told.dsp IS NULL' : ''}
+      AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?1 AND is_on=1)
+  )`;
+  const each = (write: string, ...more: string[]) =>
+    db.prepare(`${write} AND ${still}`).bind(holder.id, id, code, ...more);
+  if (isLink) {
     const answers = await db.batch([
       // It may have been another's there, which is off.
       each(`DELETE FROM dispatch_members
@@ -266,12 +269,14 @@ export async function link(db: D1Database, id: string, sent: Sent, now: number) 
       ended(db, IF_DONE),
     ]);
     if (!answers[2]!.meta.changes) throw new Fault('changed', 409);
-  } else
-    await db.batch([
-      await dispatch.giveUp(db, holder.id, code),
+  } else {
+    const [renamed] = await db.batch([
+      each('UPDATE dsps SET code=?4 WHERE id=?1', await dispatch.codeLike(db, code)),
       noted(db, 'new', code, now, IF_DONE),
       ended(db, IF_DONE),
     ]);
+    if (!renamed!.meta.changes) throw new Fault('changed', 409);
+  }
   await dispatch.settle(db, id, now);
 }
 

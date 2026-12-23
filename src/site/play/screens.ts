@@ -4,10 +4,10 @@ import { part } from '../part.ts';
 const files = import.meta.glob('../../games/*/screens.tsx', { import: 'screens' });
 const opened = new Map<string, Promise<unknown>>();
 
-export const loadPlay = () => import('./Play.tsx');
+export const loadPlaying = () => import('./Playing.tsx');
 const loadScreens = (game: string) => files[`../../games/${game}/screens.tsx`]!();
 /** Has the browser load a game: its screens, and the page they are on. */
-export const loadGame = (game: string) => Promise.all([loadScreens(game), loadPlay()]);
+export const loadGame = (game: string) => Promise.all([loadScreens(game), loadPlaying()]);
 /** The same before anyone knows the games, for the address of one. */
 export function loadGameAt(path: string) {
   const game = path.slice(1).replaceAll('-', '_');

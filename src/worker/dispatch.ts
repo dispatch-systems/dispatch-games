@@ -17,7 +17,7 @@ const HERE = '(SELECT dsp FROM dispatch_dsps WHERE id=?1)';
 const list = (values: unknown) => JSON.stringify(values);
 
 /** A short code like `code` that nobody has, here or on Dispatch. */
-async function codeLike(db: D1Database, code: string) {
+export async function codeLike(db: D1Database, code: string) {
   const base = code.slice(0, 13);
   const { results } = await db
     .prepare(
@@ -33,7 +33,7 @@ async function codeLike(db: D1Database, code: string) {
 }
 
 /** Has the DSP that has a short code go by one like it. */
-export const giveUp = async (db: D1Database, dsp: number, code: string) =>
+const giveUp = async (db: D1Database, dsp: number, code: string) =>
   db
     .prepare('UPDATE dsps SET code=? WHERE id=? AND code=?')
     .bind(await codeLike(db, code), dsp, code);
@@ -194,15 +194,8 @@ function mateSaid(sent: unknown): Mate {
 }
 
 /** Writes what differs from the members `kept` of a DSP, where these are all there are. Whoever is no
- * longer among them is taken off the DSP and signed out. One whose link `isNew` may have changed who
- * is what there since, so everyone is what Dispatch says again. */
-function tellMembers(
-  db: D1Database,
-  id: string,
-  said: Mate[],
-  { kept, isNew }: { kept: KeptMate[]; isNew: boolean },
-  now: number,
-) {
+ * longer among them is taken off the DSP and signed out. */
+function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[], now: number) {
   const before = new Map(kept.map((mate) => [mate.member, mate]));
   const still = new Set(said.map(({ member }) => member));
   const all = (which: Mate[]) => which.map(({ member }) => member);
@@ -210,12 +203,10 @@ function tellMembers(
   const back = said.filter(({ member }) => !before.get(member)?.here);
   const changed = said.filter((mate) => {
     const was = before.get(mate.member);
-    return isNew || !was?.here || SAID.some((each) => was[each] !== mate[each]);
+    return !was?.here || SAID.some((each) => was[each] !== mate[each]);
   });
   if (!changed.length && !left.length) return [];
-  const made = changed.filter(
-    ({ member, owner }) => owner && (isNew || !before.get(member)?.owner),
-  );
+  const made = changed.filter(({ member, owner }) => owner && !before.get(member)?.owner);
   const unmade = changed.filter(({ member, owner }) => !owner && before.get(member)?.owner);
 
   const each = (write: string, members: string[]) => db.prepare(write).bind(id, list(members));
@@ -247,6 +238,13 @@ function tellMembers(
   ];
 }
 
+/** While Games is off everyone stays as they are, and may be made what Dispatch didn't say. What it
+ * said is forgotten, so once Games is on again all of it is news. */
+const forgetSaid = (db: D1Database, id: string) =>
+  db
+    .prepare("UPDATE dispatch_members SET first='', last='', owner=0, email=NULL WHERE dsp=?")
+    .bind(id);
+
 /** Fails the batch it is in, by what `is_on` may be, where Dispatch has said something since `at`. */
 const unlessSince = (db: D1Database, id: string, at: number) =>
   db.prepare('UPDATE dispatch_dsps SET is_on=2 WHERE id=? AND said_at<>?').bind(id, at);
@@ -263,8 +261,7 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
   const code = names.codeSaid(dsp.code);
   const said = [code, names.dspShown(dsp.name, code), names.stationShown(dsp.station)];
   const mates = members.map(mateSaid);
-  const [before, written, kept] = await db.batch([
-    db.prepare('SELECT is_on FROM dispatch_dsps WHERE id=?').bind(id),
+  const [written, kept] = await db.batch([
     db
       .prepare(
         `INSERT INTO dispatch_dsps (id, is_on, code, name, station, home, said_at)
@@ -280,11 +277,12 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
       .bind(id),
   ]);
   const state = await settle(db, id, now);
-  // Something it said later was here first. While Games is off everyone stays as they are.
-  if (!written!.meta.changes || on !== true) return { state };
-  const [was] = before!.results as { is_on: 0 | 1 }[];
-  const last = { kept: kept!.results as unknown as KeptMate[], isNew: !was?.is_on };
-  const writes = tellMembers(db, id, mates, last, now);
+  // Something it said later was here first.
+  if (!written!.meta.changes) return { state };
+  const writes =
+    on === true
+      ? tellMembers(db, id, mates, kept!.results as unknown as KeptMate[], now)
+      : [forgetSaid(db, id)];
   if (writes.length)
     await db.batch([unlessSince(db, id, at), ...writes]).catch((failure: unknown) => {
       if (!isSince(failure)) throw failure;
