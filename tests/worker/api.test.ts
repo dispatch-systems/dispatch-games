@@ -24,7 +24,7 @@ test.each([
   ['GET', '/api/nothing'],
   ['POST', '/api/health'],
 ])('%s %s is not found', async (method, path) => {
-  const response = await get(path, { method });
+  const response = await get(path, { method, headers: { origin: 'https://games.test' } });
   expect(response.status).toBe(404);
   expect(await response.json()).toEqual({ error: 'not_found' });
 });

@@ -36,6 +36,9 @@ Its folder has `rules.ts`, or files like it, which the page and the server may b
 `server.ts`, which only the server does: it makes a day, takes a player's moves and says what they
 may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
 
+A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
+from the list items used least.
+
 ## What a visit costs
 
 Files are free to serve and the API is not, so a game asks the server only for what it can't know.
