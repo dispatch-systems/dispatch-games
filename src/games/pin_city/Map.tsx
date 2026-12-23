@@ -28,7 +28,7 @@ const at = ([x, y]: Spot, [left, top, across, down] = WHOLE) => ({
   top: `${(100 * (y - top)) / down}%`,
 });
 
-export const States = ({ lit }: { lit?: string }) =>
+const States = ({ lit }: { lit?: string }) =>
   Object.entries(states).map(([name, d]) => (
     <path key={name} d={d} className={name === lit ? 'lit' : undefined} />
   ));
