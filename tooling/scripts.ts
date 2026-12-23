@@ -2,7 +2,8 @@ import type { Plugin } from 'vite';
 
 /** Has the page load the scripts its first one needs as scripts too, not ahead as `modulepreload`s:
  * Safari keeps one of those that didn't come, and has it still when the page is loaded again. Of
- * them `src/site/early.ts` is the first, so it runs while the rest are on their way. */
+ * them `src/site/early.ts` is the first, so it runs while the rest are on their way. They and the
+ * style are marked as `needed`: without one the page loads itself again. */
 export function pageScripts(): Plugin {
   return {
     name: 'page-scripts',
@@ -27,7 +28,10 @@ export function pageScripts(): Plugin {
         const scripts = files.map(
           (file) => `<script type="module" crossorigin src="${file}"></script>\n    `,
         );
-        return page.replace(ahead, '').replace('<script type="module"', `${scripts.join('')}$&`);
+        return page
+          .replace(ahead, '')
+          .replace('<script type="module"', `${scripts.join('')}$&`)
+          .replaceAll(/<(?:script type="module"|link rel="stylesheet")/g, '$& data-needed');
       },
     },
   };
