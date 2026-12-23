@@ -48,7 +48,7 @@ export function App() {
   const playing = session.is === 'player';
   const game = gameAt(first);
   useEffect(() => {
-    // Loaded while the API says who is here.
+    // Loaded while someone signs in to play it. `early.ts` has asked for it where they are.
     if (game) void ahead(() => loadScreens(game.id));
   }, [game]);
   const next = playing ? nextOf(session.today)?.id : undefined;
