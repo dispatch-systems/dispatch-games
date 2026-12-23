@@ -3,15 +3,24 @@ import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
 import * as admin from './admin.ts';
-import { leaderboard } from './boards.ts';
+import { boardReads, leaderboard } from './boards.ts';
 import { checkCode, sendCode } from './emails.ts';
 import { Fault } from './fault.ts';
 import { health } from './health.ts';
+import { lineOf, within } from './limits.ts';
 import * as names from './names.ts';
 import * as managing from './players.ts';
-import { move, today } from './plays.ts';
+import { move, moveReads, today, todayReads } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIES, signedIn, signIn, signOut, type Known } from './session.ts';
+import {
+  holderOf,
+  NO_COOKIES,
+  signedIn,
+  signIn,
+  signOut,
+  type Known,
+  type Who,
+} from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -23,42 +32,41 @@ export interface Asked {
   params: Record<string, string>;
   /** What it says, which nothing has checked. */
   sent: Sent;
+  /** What answering it costs, as `COSTS` has it. */
+  cost: number;
 }
 type Answer = (asked: Asked) => Promise<unknown>;
-type PlayerAnswer = (asked: Asked & { player: Player }) => Promise<unknown>;
+/** `read` is what the route's `Reads` asked the database for. */
+type PlayerAnswer = (asked: Asked & { player: Player; read: D1Result[] }) => Promise<unknown>;
+/** What an answer needs that can be read before anyone knows who asks. */
+type Reads = (asked: Asked, who: Who) => D1PreparedStatement[];
 
 /** Answers whoever is signed in, someone removed from their DSP too. */
 const signed =
-  (answer: PlayerAnswer): Answer =>
+  (answer: PlayerAnswer, reads: Reads = () => []): Answer =>
   async (asked) => {
-    const { player, renew } = await signedIn(asked.db, asked.request, asked.now);
-    const answered = await answer({ ...asked, player });
+    const { env, db, request, now, cost } = asked;
+    // Before anything is read, which is most of what a request costs.
+    await within(env.PLAYER, holderOf(request), cost);
+    const { player, read, renew } = await signedIn(db, request, now, (who) => reads(asked, who));
+    const answered = await answer({ ...asked, player, read });
     return answered instanceof Response ? answered : json(answered ?? {}, { cookies: renew });
   };
 
 /** Answers a DSP's players alone. */
-const playing = (answer: PlayerAnswer) =>
+const playing = (answer: PlayerAnswer, reads?: Reads) =>
   signed(async (asked) => {
     if (asked.player.removed) throw new Fault('removed', 403, { me: asked.player });
     return answer(asked);
-  });
-
-/** Answers anyone, but only so many times a minute. An address is often a whole station's. */
-const anyone =
-  (answer: Answer): Answer =>
-  async (asked) => {
-    const key = asked.request.headers.get('cf-connecting-ip') ?? '';
-    const { success } = await asked.env.ANYONE.limit({ key });
-    if (!success) throw new Fault('too_many', 429);
-    return answer(asked);
-  };
+  }, reads);
 
 /** Signs in whoever `answer` names. */
-const signing = (answer: (asked: Asked) => Promise<Known>) =>
-  anyone(async (asked) => {
+const signing =
+  (answer: (asked: Asked) => Promise<Known>): Answer =>
+  async (asked) => {
     const known = await answer(asked);
     return json({}, { cookies: await signIn(asked.db, known, asked.now) });
-  });
+  };
 
 /** Answers the platform owner alone. */
 const owning =
@@ -68,47 +76,62 @@ const owning =
     return answer(asked);
   };
 
+/** What sending an email costs, in the same as `COSTS`. */
+const AN_EMAIL = 2000;
+
 /** Every address the API answers, by method. */
-const ROUTES: Record<string, Answer> = {
+const ROUTES = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
-  'GET /api/today': playing(({ db, player, now }) => today(db, player, now)),
-  'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
-    const { game = '', move: name = '' } = params;
-    if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
-      throw new Fault('not_found', 404);
-    return move(db, player, { game, name }, sent, now);
-  }),
-  'GET /api/boards/:who/:game/:period': playing(({ db, player, params, now }) =>
-    leaderboard(db, player, params, now),
+  'GET /api/today': playing(
+    ({ db, player, now, read }) => today(db, player, now, read),
+    ({ db, now }, who) => todayReads(db, who, now),
+  ),
+  'POST /api/games/:game/:move': playing(
+    ({ db, player, now, params, sent, read }) => {
+      const { game = '', move: name = '' } = params;
+      if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))
+        throw new Fault('not_found', 404);
+      return move(db, player, { game, name }, sent, now, read);
+    },
+    ({ db, now, params }, who) => moveReads(db, who, params.game!, now),
+  ),
+  'GET /api/boards/:who/:game/:period': playing(
+    ({ db, player, params, now, read }) => leaderboard(db, player, params, now, read),
+    ({ db, params, now }, who) => boardReads(db, who, params, now),
   ),
 
   // Signing in, and getting an account to.
   'POST /api/sign-in': signing(({ db, sent, now }) => accounts.whose(db, sent, now)),
   'POST /api/join': signing(({ db, sent, now }) => accounts.join(db, sent, now)),
   'POST /api/claim': signing(({ db, sent, now }) => accounts.claim(db, sent, now)),
-  'POST /api/claim/check': anyone(({ db, sent }) => accounts.checkDsp(db, sent)),
-  'POST /api/claim/dispute': anyone(({ db, sent, now }) => accounts.dispute(db, sent, now)),
-  'GET /api/dsps/:code': anyone(async ({ db, params }) => {
+  'POST /api/claim/check': ({ db, sent }) => accounts.checkDsp(db, sent),
+  'POST /api/claim/dispute': ({ db, sent, now }) => accounts.dispute(db, sent, now),
+  'GET /api/dsps/:code': async ({ db, params }) => {
     const { code, name, station } = await accounts.dspByCode(db, params.code);
     return { code, name, station };
-  }),
-  'GET /api/dsps/:code/:invite': anyone(async ({ db, params }) => {
+  },
+  'GET /api/dsps/:code/:invite': async ({ db, params }) => {
     const { code, name, station } = await accounts.invitedTo(db, params.code, params.invite);
     return { code, name, station };
-  }),
-  'POST /api/email': anyone(({ env, sent, now }) => sendCode(env, names.email(sent), now)),
-  'POST /api/email/check': anyone(async ({ db, sent, now }) => {
+  },
+  'POST /api/email': async ({ env, request, sent, now }) => {
+    const address = names.email(sent);
+    // Counted apart, or whoever asks again and again would keep everyone beside them out.
+    await within(env.ADDRESS, `${lineOf(request)} email`, AN_EMAIL);
+    await sendCode(env, address, now);
+  },
+  'POST /api/email/check': async ({ db, sent, now }) => {
     const address = names.email(sent);
     const pass = await checkCode(db, address, String(sent.code).replace(/\s/g, ''), now);
     return { pass, dsps: await accounts.claimedBy(db, address) };
-  }),
+  },
   'POST /api/email/reset': signing(({ db, sent, now }) => accounts.resetByEmail(db, sent, now)),
-  'GET /api/resets/:token': anyone(async ({ db, params, now }) => {
+  'GET /api/resets/:token': async ({ db, params, now }) => {
     const { username, code, name } = await accounts.resetting(db, params.token!, now);
     return { username, code, name };
-  }),
+  },
   'POST /api/resets/:token': signing(({ db, params, sent, now }) =>
     accounts.resetByLink(db, params.token!, sent, now),
   ),
@@ -118,14 +141,14 @@ const ROUTES: Record<string, Answer> = {
     await signOut(db, request);
     return json({}, { cookies: NO_COOKIES });
   },
-  'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
+  'POST /api/move': signed(({ db, player, sent, now }) => accounts.move(db, player, sent, now)),
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
-    const known = await accounts.changePassword(db, player, sent);
+    const known = await accounts.changePassword(db, player, sent, now);
     return json({}, { cookies: await signIn(db, known, now) });
   }),
-  'POST /api/me/delete': signed(async ({ db, player, sent }) => {
-    await accounts.leave(db, player, sent);
+  'POST /api/me/delete': signed(async ({ db, player, sent, now }) => {
+    await accounts.leave(db, player, sent, now);
     return json({}, { cookies: NO_COOKIES });
   }),
 
@@ -137,8 +160,8 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/players/:id/role': playing(({ db, player, params, sent }) =>
     managing.setRole(db, player, params.id, sent),
   ),
-  'POST /api/players/:id/owner': playing(({ db, player, params, sent }) =>
-    managing.handOver(db, player, params.id, sent),
+  'POST /api/players/:id/owner': playing(({ db, player, params, sent, now }) =>
+    managing.handOver(db, player, params.id, sent, now),
   ),
   'POST /api/players/:id/remove': playing(({ db, player, params, now }) =>
     managing.removePlayer(db, player, params.id, now),
@@ -148,15 +171,14 @@ const ROUTES: Record<string, Answer> = {
   ),
   'POST /api/invite': playing(({ db, player }) => managing.replaceInvite(db, player)),
   'POST /api/dsp': playing(({ db, player, sent }) => managing.editDsp(db, player, sent)),
-  'POST /api/dsp/delete': playing(async ({ db, player, sent }) => {
-    await managing.deleteDsp(db, player, sent);
+  'POST /api/dsp/delete': playing(async ({ db, player, sent, now }) => {
+    await managing.deleteDsp(db, player, sent, now);
     return json({}, { cookies: NO_COOKIES });
   }),
 
   // What the platform owner does.
-  'POST /api/admin/open': anyone(async ({ db, sent, now }) =>
+  'POST /api/admin/open': async ({ db, sent, now }) =>
     json({}, { cookies: [await admin.open(db, sent, now)] }),
-  ),
   'GET /api/admin': owning(({ db, now }) => admin.overview(db, now)),
   'POST /api/admin/dsps/:id/verified': owning(({ db, params, sent, now }) =>
     admin.verify(db, params.id, sent, now),
@@ -180,7 +202,44 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/admin/reports/:id': owning(({ db, params, sent, now }) =>
     admin.settle(db, params.id, sent, now),
   ),
-};
+} satisfies Record<string, Answer>;
+
+/** What answering costs, in the cheapest requests there are, which the rest are. One address may ask
+ * for so much a minute, and so may one player, as cloudflare.config.ts says. */
+const COSTS: Record<string, number> = {
+  // A password takes long to check or to keep, so that guessing one does.
+  'POST /api/sign-in': 20,
+  'POST /api/join': 20,
+  'POST /api/claim': 20,
+  'POST /api/email/reset': 20,
+  'POST /api/resets/:token': 20,
+  'POST /api/me/password': 40,
+  'POST /api/me/delete': 20,
+  'POST /api/players/:id/owner': 20,
+  'POST /api/dsp/delete': 20,
+  // These cost little, but anyone may guess with them.
+  'POST /api/claim/check': 20,
+  'POST /api/claim/dispute': 20,
+  'GET /api/dsps/:code': 20,
+  'GET /api/dsps/:code/:invite': 10,
+  'POST /api/email/check': 20,
+  'GET /api/resets/:token': 20,
+  'POST /api/admin/open': 20,
+  // These read everyone at a DSP.
+  'GET /api/today': 10,
+  'GET /api/boards/:who/:game/:period': 5,
+  'GET /api/players': 5,
+  // And these write.
+  'POST /api/games/:game/:move': 5,
+  'POST /api/move': 10,
+  'POST /api/me': 10,
+  'POST /api/players/:id/username': 10,
+  'POST /api/players/:id/role': 5,
+  'POST /api/players/:id/remove': 5,
+  'POST /api/players/:id/reset': 5,
+  'POST /api/invite': 5,
+  'POST /api/dsp': 5,
+} satisfies Partial<Record<keyof typeof ROUTES, number>>;
 
 /** The route a method and an address name, with the parts it leaves open. */
 export function find(asked: string) {
@@ -191,7 +250,11 @@ export function find(asked: string) {
     if (parts.length !== given.length) continue;
     if (!parts.every((part, i) => open(part) || part === given[i])) continue;
     const params = parts.flatMap((part, i) => (open(part) ? [[part.slice(1), given[i]!]] : []));
-    return { answer, params: Object.fromEntries(params) as Record<string, string> };
+    return {
+      answer,
+      params: Object.fromEntries(params) as Record<string, string>,
+      cost: COSTS[route] ?? 1,
+    };
   }
   return undefined;
 }

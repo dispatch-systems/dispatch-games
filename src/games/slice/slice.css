@@ -156,7 +156,6 @@
   }
 }
 
-/* Its color is a light one, so what lies on it is as it is in the light. */
 .slice-review {
   --whole: #fff;
   --off: #5a1c12;
@@ -164,7 +163,6 @@
   --tile: #ffffff42;
   height: auto;
   color: var(--ink);
-  color-scheme: light;
 }
 
 .slice-review .rounds .board {

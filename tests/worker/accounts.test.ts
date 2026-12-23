@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createScheduledController } from 'cloudflare:test';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { move } from '../../src/worker/accounts.ts';
 import worker from '../../src/worker/index.ts';
 import { signIn } from '../../src/worker/session.ts';
 import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
@@ -68,6 +69,26 @@ test('a DSP is claimed with an emailed code, and its people join by its link', a
   await owner.post('/api/invite');
   const late = await new Browser().post('/api/join', { ...joining, username: 'toolate' });
   expect(late).toMatchObject({ status: 404, error: 'no_invite' });
+});
+
+test('a username someone has gets one that is free and may be used', async () => {
+  const { code, invite } = await makeDsp();
+  const join = (username: string) =>
+    new Browser().post('/api/join', { code, invite, username, password: 'drivers24' });
+  const names = {
+    Dan: 'Dan2',
+    Dan2026: 'Dan2027',
+    '009': '010',
+    // Past what a number holds exactly.
+    '9007199254740992': '9007199254740993',
+    Christopher_Lees: 'Christopher_Lee2',
+    abc9999999999999: 'abc9999999910000',
+  };
+  for (const [username, free] of Object.entries(names)) {
+    expect(await join(username)).toEqual({ status: 200 });
+    expect(await join(username)).toMatchObject({ error: 'username_taken', free });
+    expect(await join(free)).toEqual({ status: 200 });
+  }
 });
 
 test('a code that is held goes to nobody else, and whose it is can be asked about', async () => {
@@ -167,14 +188,16 @@ test('an emailed code takes five tries and a quarter of an hour, and is sent onc
     });
   })();
   expect(spaced).toMatchObject({ status: 200, dsps: [] });
+  // Whoever asks for it.
+  const other = new Browser();
   for (const minute of [20, 22]) {
     at(`2030-01-10T20:${minute}:00Z`);
-    expect((await browser.post('/api/email', { email })).status).toBe(200);
+    expect((await other.post('/api/email', { email })).status).toBe(200);
   }
   at('2030-01-10T20:24:00Z');
-  expect(await browser.post('/api/email', { email })).toMatchObject({ error: 'too_many_codes' });
+  expect(await other.post('/api/email', { email })).toMatchObject({ error: 'too_many_codes' });
   at('2030-01-11T20:24:00Z');
-  expect((await browser.post('/api/email', { email })).status).toBe(200);
+  expect((await other.post('/api/email', { email })).status).toBe(200);
 });
 
 test('signing in takes the short code, username and password, and ten wrong ones make it wait', async () => {
@@ -322,6 +345,22 @@ test('changing a password takes the old one, and keeps this browser signed in', 
   expect(await there.get('/api/today')).toMatchObject({ error: 'signed_out' });
 });
 
+test('someone at a signed-in browser has ten tries at its password, as anyone has', async () => {
+  const browser = new Browser();
+  const { code } = await claim(browser);
+  const change = (password: string) =>
+    browser.post('/api/me/password', { password, next: 'newdrivers' });
+  await DB.prepare(
+    'UPDATE players SET tries=9, tried_at=? WHERE dsp=(SELECT id FROM dsps WHERE code=?)',
+  )
+    .bind(Date.now(), code)
+    .run();
+  expect(await change('wrong')).toMatchObject({ status: 422, error: 'wrong_password' });
+  expect(await change('drivers24')).toMatchObject({ status: 429, error: 'too_many_tries' });
+  at('2030-01-10T20:16:00Z');
+  expect(await change('drivers24')).toEqual({ status: 200 });
+});
+
 test('an owner manages everyone, a manager only players, and a player nobody', async () => {
   const dsp = await makeDsp();
   const [owner, manager, other, player] = await Promise.all([
@@ -439,6 +478,9 @@ test('someone removed may only move, and what they earned stays with the DSP the
     { dsp: to.id, points: 5 },
     { dsp: from.id, points: 10 },
   ]);
+  // An owner is told so at once, though someone there has their username.
+  await owner.post('/api/me', { username: 'speedy42' });
+  await taken.post('/api/me', { username: 'speedy42' });
   expect(await owner.post('/api/move', link)).toMatchObject({ error: 'owner' });
 
   // A DSP deleted since takes none of it along to the next.
@@ -456,6 +498,23 @@ test('someone removed may only move, and what they earned stays with the DSP the
       { dsp: from.id, points: 11 },
     ],
   });
+});
+
+test.each([
+  ['it is deleted', 'DELETE FROM dsps WHERE id=?', 'no_dsp'],
+  ['its invite is replaced', "UPDATE dsps SET invite='new' WHERE id=?", 'no_invite'],
+])('someone on their way to a DSP as %s is told so, and stays', async (_, happens, code) => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const player = await makePlayer(from.id);
+  const { me } = await player.today();
+  // Just before the move is written.
+  const batch = async (writes: D1PreparedStatement[]) => {
+    await DB.prepare(happens).bind(to.id).run();
+    return DB.batch(writes);
+  };
+  const db = { prepare: DB.prepare.bind(DB), batch } as unknown as D1Database;
+  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({ code });
+  expect((await player.today()).me.dsp.code).toBe(from.code);
 });
 
 test("an unverified DSP changes its name at once, and a verified one's waits", async () => {
@@ -496,8 +555,27 @@ test('names that would be trouble are refused, and doubtful ones are let through
     ).toBeGreaterThan(400);
 });
 
+test('a doubtful name taken on the way to another DSP is put up for a look too', async () => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const player = await makePlayer(from.id);
+  const link = { code: to.code, invite: to.invite };
+  expect(await player.post('/api/move', { ...link, username: 'glassc0ck' })).toEqual({
+    status: 200,
+  });
+  expect(await count("reports WHERE kind='username' AND player=?", player.id)).toBe(1);
+});
+
 test('each night ends what nobody came back for', async () => {
-  const [idle, known] = await Promise.all([makeDsp(), makeDsp({ verified: true })]);
+  const [late, known] = [await makeDsp(), await makeDsp({ verified: true })];
+  // More than are ended at once.
+  const idle: number[] = [];
+  for (let i = 0; i < 12; i++) idle.push((await makeDsp()).id);
+  // Nobody has played there yet, but someone moved there this week.
+  const mover = await makePlayer(known.id);
+  at('2030-04-05T20:00:00Z');
+  expect(await mover.post('/api/move', { code: late.code, invite: late.invite })).toEqual({
+    status: 200,
+  });
   const gone = await makePlayer(known.id);
   await DB.prepare('UPDATE players SET removed_at=? WHERE id=?')
     .bind(Date.parse('2030-01-10T00:00:00Z'), gone.id)
@@ -505,7 +583,8 @@ test('each night ends what nobody came back for', async () => {
   const night = (scheduledTime: string) =>
     worker.scheduled(createScheduledController({ scheduledTime: new Date(scheduledTime) }), env);
   await night('2030-04-09T08:10:00Z');
-  expect(await count('dsps WHERE id=?', idle.id)).toBe(0);
+  for (const id of idle) expect(await count('dsps WHERE id=?', id)).toBe(0);
+  expect(await count('dsps WHERE id=?', late.id)).toBe(1);
   expect(await count('dsps WHERE id=?', known.id)).toBe(1);
   expect(await count('players WHERE id=?', gone.id)).toBe(1);
   await night('2030-04-11T08:10:00Z');

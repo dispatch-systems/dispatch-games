@@ -18,6 +18,8 @@ export default defineConfig({
           name: 'worker',
           include: ['tests/worker/**/*.test.ts'],
           setupFiles: ['tests/worker/setup.ts'],
+          // Passwords are slow on purpose, and slower on a machine with much else to do.
+          testTimeout: 30_000,
           // It is written for Node's `require`, which the runtime here has no way to follow.
           deps: { optimizer: { ssr: { enabled: true, include: ['obscenity'] } } },
         },

@@ -62,9 +62,11 @@ export function Dsps({ all, again }: Looked) {
                         dsp.wanted
                           ? answer(dsp, { wanted: null, ...(yes && dsp.wanted) }, 'wanted', {
                               approved: yes,
+                              seen: dsp.wanted,
                             })
                           : answer(dsp, { waiting: false, verified: yes }, 'verified', {
                               verified: yes,
+                              seen: dsp,
                             })
                       }
                     >
@@ -103,7 +105,10 @@ export function Dsps({ all, again }: Looked) {
           close={() => setOpen(undefined)}
           again={again}
           verify={(verified) => {
-            answer(open, { verified, waiting: false, wanted: null }, 'verified', { verified });
+            answer(open, { verified, waiting: false, wanted: null }, 'verified', {
+              verified,
+              seen: open,
+            });
             setOpen(undefined);
           }}
         />

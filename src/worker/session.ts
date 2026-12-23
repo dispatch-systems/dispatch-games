@@ -10,6 +10,9 @@ const DAY = 86_400_000;
 const LASTS = 400;
 /** How long before a sign-in in use is put off to last that long again. */
 const RENEW = 30 * DAY;
+/** The most browsers a player is signed in with. One more signs out the one renewed the longest ago,
+ * which may be in use, so it is more than anyone signs in with between two renewals. */
+const MOST = 100;
 
 /** A cookie for a browser to hold for some seconds. */
 export const cookie = (name: string, value: string, seconds: number) =>
@@ -34,20 +37,39 @@ export interface Known {
   password: string;
 }
 
-/** Signs a player in, and gives the cookies that keep them so. A password changed since they were
+/** Signs a player in, and gives the cookies that keep them so. What the cookie begins with is the
+ * same in all of a player's browsers, and nobody else can tell it. A password changed since they were
  * known signs everyone out, so it keeps them out too. */
 export async function signIn(db: D1Database, { id, password }: Known, now: number) {
-  const value = token();
-  const { meta } = await db
-    .prepare(
-      `INSERT INTO sessions (token, player, renewed_at)
-       SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
-    )
-    .bind(await digest(value), now, id, password)
-    .run();
-  if (!meta.changes) throw new Fault('wrong_password', 422);
+  const value = `${await digest(`${id} ${password}`)}.${token()}`;
+  const [made] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO sessions (token, player, renewed_at)
+         SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
+      )
+      .bind(await digest(value), now, id, password),
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE token IN (
+           SELECT token FROM sessions WHERE player=? ORDER BY renewed_at DESC LIMIT -1 OFFSET ${MOST}
+         )`,
+      )
+      .bind(id),
+  ]);
+  if (!made!.meta.changes) throw new Fault('wrong_password', 422);
   return kept(value);
 }
+
+function sessionOf(request: Request) {
+  const value = held(request, COOKIE);
+  if (!value) throw new Fault('signed_out', 401);
+  return value;
+}
+
+/** Whose session a request sent, by what its cookie begins with. Nobody has looked it up yet, but
+ * one that was changed is nobody's. */
+export const holderOf = (request: Request) => sessionOf(request).split('.')[0]!;
 
 /** Refuses what a page asks for someone else. It says whose it is, as another of the browser's may
  * have signed someone in since. */
@@ -56,12 +78,32 @@ function meantFor(request: Request, player: number) {
   if (meant && Number(meant) !== player) throw new Fault('other_player', 409);
 }
 
-/** Who sent the request, and the cookies to renew theirs with when that is due. */
-export async function signedIn(db: D1Database, request: Request, now: number) {
-  const value = held(request, COOKIE);
-  if (!value) throw new Fault('signed_out', 401);
+/** A player as a statement finds them: `key` is its ?1, and `id` and `dsp` go in its SQL. */
+export interface Who {
+  key: number | string;
+  id: string;
+  dsp: string;
+}
+const found = (key: Who['key'], id: string): Who => ({
+  key,
+  id,
+  dsp: `(SELECT dsp FROM players WHERE id=${id})`,
+});
+export const byId = ({ id }: { id: number }) => found(id, '?1');
+/** By the session a request sent, before anyone knows whose it is, if it is anyone's. */
+const bySession = (key: string) => found(key, '(SELECT player FROM sessions WHERE token=?1)');
+
+/** Who sent the request, and the cookies to renew theirs with when that is due. The database is a
+ * trip away, so what `reads` asks of it goes along, and is given only once someone is signed in. */
+export async function signedIn(
+  db: D1Database,
+  request: Request,
+  now: number,
+  reads: (who: Who) => D1PreparedStatement[],
+) {
+  const value = sessionOf(request);
   const key = await digest(value);
-  const row = await db
+  const session = db
     .prepare(
       `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
          player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
@@ -70,20 +112,21 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
        JOIN dsps ON dsps.id=player.dsp
        WHERE session.token=? AND session.renewed_at>?`,
     )
-    .bind(key, now - LASTS * DAY)
-    .first<
-      Omit<Player, 'removed' | 'dsp'> &
+    .bind(key, now - LASTS * DAY);
+  const [whose, ...read] = await db.batch([session, ...reads(bySession(key))]);
+  const row = whose!.results[0] as
+    | (Omit<Player, 'removed' | 'dsp'> &
         Pick<Player['dsp'], 'code' | 'name' | 'station'> &
-        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>
-    >();
+        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>)
+    | undefined;
   if (!row) throw new Fault('signed_out', 401);
   const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
   const dsp = { id, code, name, station, verified: !!verified };
   const player: Player = { ...rest, removed: !!removed, dsp };
   meantFor(request, player.id);
-  if (renewed > now - RENEW) return { player };
+  if (renewed > now - RENEW) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
-  return { player, renew: kept(value) };
+  return { player, read, renew: kept(value) };
 }
 
 /** Signs this browser out. */

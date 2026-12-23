@@ -56,7 +56,9 @@ function Day({ game, board }: { game: Game; board: Board }) {
       take(id, moved);
       next = moved.board;
     } catch (failure) {
-      if (failure instanceof Refusal && !BEHIND.includes(failure.code)) throw failure;
+      const why = failure instanceof Refusal ? failure.code : undefined;
+      if (why === 'too_many') return void setUnsent(true);
+      if (why && !BEHIND.includes(why)) throw failure;
       // It may have been kept with its answer lost, or another tab be ahead: the day as it now
       // is says. One that is over goes on to what it came to.
       const now = await load().catch((): Today | undefined => undefined);
@@ -118,7 +120,7 @@ function Day({ game, board }: { game: Game; board: Board }) {
         </div>
       ) : (
         <div className="over">
-          <section className="review" style={{ background: game.color }}>
+          <section className="review on-dark" style={{ background: game.color }}>
             <Review {...given} />
           </section>
           <Result game={game} board={board} share={() => setOpen('share')} />

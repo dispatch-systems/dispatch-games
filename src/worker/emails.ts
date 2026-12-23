@@ -8,6 +8,9 @@ const LASTS = 15 * MINUTE;
 const TRIES = 5;
 /** The most codes sent to one address in a day. */
 const A_DAY = 5;
+/** The most sent in a day to everyone together. */
+const ALL_DAY = 1000;
+const SENT = 'SELECT coalesce(sum(sent), 0) AS today FROM codes';
 /** How long a proven address may be used for. */
 const PROVEN = 60 * MINUTE;
 
@@ -17,16 +20,22 @@ const sixDigits = () =>
 /** Emails a code to `address`, at most one a minute. */
 export async function sendCode(env: Env, address: string, now: number) {
   if (!env.MAIL_FROM) throw new Fault('no_email', 503);
+  const day = dayAt(now);
   const code = sixDigits();
   const { meta } = await env.DB.prepare(
-    `INSERT INTO codes (email, code, sent_at, day) VALUES (?1, ?2, ?3, ?4)
+    `INSERT INTO codes (email, code, sent_at, day)
+     SELECT ?1, ?2, ?3, ?4 WHERE (${SENT} WHERE day=?4)<${ALL_DAY}
      ON CONFLICT DO UPDATE SET code=excluded.code, tries=0, sent_at=excluded.sent_at,
        sent=iif(day=excluded.day, sent+1, 1), day=excluded.day
      WHERE sent_at<=?3-${MINUTE} AND (day<>excluded.day OR sent<${A_DAY})`,
   )
-    .bind(address, await digest(address + code), now, dayAt(now))
+    .bind(address, await digest(address + code), now, day)
     .run();
-  if (!meta.changes) throw new Fault('too_many_codes', 429);
+  if (!meta.changes) {
+    const sent = await env.DB.prepare(`${SENT} WHERE day=?`).bind(day).first<number>('today');
+    if (sent! >= ALL_DAY) console.error(`${ALL_DAY} codes were sent today, so no more are.`);
+    throw new Fault('too_many_codes', 429);
+  }
   await env.EMAIL.send({
     from: { name: 'Dispatch Games', email: env.MAIL_FROM },
     to: address,

@@ -59,8 +59,8 @@ for, named when it is built. Without one it sends none.
 ## Leaderboards
 
 A player's own DSP sees them as they are. The boards other DSPs see hold verified DSPs alone, and
-each is made at most once a minute, whoever looks. A DSP's own score is the average of its best
-five players.
+each is made at most once a minute, whoever looks, and an all-time one every five. A DSP's own
+score is the average of its best five players.
 
 The platform owner verifies DSPs, hides games and answers reports at `/admin`. `npm run admin`
 prints a link that lets them in once.
@@ -70,6 +70,10 @@ prints a link that lets them in once.
 Files are free to serve and the API is not, so a game asks the server only for what it can't know,
 and the site keeps what it was told. A test holds the longest day of every daily game to 40
 requests, and `npm run sizes` the first visit to 90 KB.
+
+One address, and one player, may ask for so much a minute, each request counted by what answering it
+costs (`COSTS` in `src/worker/routes.ts`). A DSP has 500 players at most, a player is signed in with
+100 browsers, and 1,000 emails are sent in a day. Nobody honest should meet any of these.
 
 ## The lists
 

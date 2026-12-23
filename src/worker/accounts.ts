@@ -13,6 +13,10 @@ const TRIES = 10;
 const WAIT = 15 * MINUTE;
 /** The most DSPs one address may claim. */
 const CLAIMS = 5;
+/** The most players a DSP has, and with those removed from it lately. Whatever shows a DSP reads all
+ * of them, and its invite lets anyone in. */
+const PLAYERS = 500;
+const EVER = 1000;
 
 /** Whether a write failed because someone else has the name. */
 const isTaken = (failure: unknown) =>
@@ -24,18 +28,26 @@ export const coded = <T>(write: Promise<T>) =>
     throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
   });
 
-/** A username like `name` that nobody at the DSP has. */
+/** A username like `name` that nobody at the DSP has: counted on from the number it ends in, and no
+ * longer than one may be. */
 async function free(db: D1Database, dsp: number, name: string) {
-  const base = name.replace(/\d+$/, '').slice(0, 13);
+  const [, base = '', number = ''] = /^(.*?)(\d{0,4})$/.exec(name) ?? [];
+  const counted = (count: number) => {
+    const end = String(count).padStart(number.length, '0');
+    return base.slice(0, 16 - end.length) + end;
+  };
   const { results } = await db
     .prepare("SELECT username FROM players WHERE dsp=? AND username LIKE ? ESCAPE '\\'")
-    .bind(dsp, `${base.replaceAll('_', '\\_')}%`)
+    .bind(dsp, `${base.slice(0, 11).replaceAll('_', '\\_')}%`)
     .all<{ username: string }>();
   const had = new Set(results.map(({ username }) => username.toLowerCase()));
-  let next = Number(/\d+$/.exec(name)?.[0] ?? 1) + 1;
-  while (had.has(`${base}${next}`.toLowerCase())) next++;
-  return `${base}${next}`;
+  let next = Number(number || 1) + 1;
+  while (had.has(counted(next).toLowerCase())) next++;
+  return counted(next);
 }
+
+const taken = async (db: D1Database, dsp: number, username: string) =>
+  new Fault('username_taken', 409, { free: await free(db, dsp, username) });
 
 /** Writes a username, or says which one is free. */
 export async function named<T>(
@@ -48,7 +60,7 @@ export async function named<T>(
     return await write();
   } catch (failure) {
     if (!isTaken(failure)) throw failure;
-    throw new Fault('username_taken', 409, { free: await free(db, dsp, username) });
+    throw await taken(db, dsp, username);
   }
 }
 
@@ -80,64 +92,97 @@ export async function invitedTo(db: D1Database, code: unknown, invite: unknown) 
   return dsp;
 }
 
-/** The player whose username and password these are. */
-export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
-  const dsp = await dspByCode(db, sent.code);
+/** Tries a password on the one player `which` finds. After too many wrong ones it finds nobody. */
+async function tried(
+  db: D1Database,
+  which: string,
+  who: unknown[],
+  { password }: Sent,
+  now: number,
+): Promise<Known | undefined> {
   // Counted before it is looked at, so guesses sent at once count too.
   const row = await db
     .prepare(
-      `UPDATE players SET tries=iif(tried_at>?3, tries+1, 1), tried_at=?4
-       WHERE dsp=?1 AND username=?2 AND NOT (tries>=${TRIES} AND tried_at>?3)
-       RETURNING id, password`,
+      `UPDATE players SET tries=iif(tried_at>?1, tries+1, 1), tried_at=?2
+       WHERE ${which} AND NOT (tries>=${TRIES} AND tried_at>?1) RETURNING id, password`,
     )
-    .bind(dsp.id, String(sent.username).trim(), now - WAIT, now)
+    .bind(now - WAIT, now, ...who)
     .first<Known>();
-  if (!row) {
-    const known = await db
-      .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
-      .bind(dsp.id, String(sent.username).trim())
-      .first();
-    throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
-  }
-  if (!(await unlocks(String(sent.password), row.password))) throw new Fault('wrong_password', 422);
+  if (!row) return undefined;
+  if (!(await unlocks(String(password), row.password))) throw new Fault('wrong_password', 422);
   await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(row.id).run();
   return row;
 }
 
-/** Checks a signed-in player's own password, for what can't be undone. */
-export async function sure(db: D1Database, { id }: Player, sent: Sent): Promise<Known> {
-  const row = await db
-    .prepare('SELECT id, password FROM players WHERE id=?')
-    .bind(id)
-    .first<Known>();
-  if (!(await unlocks(String(sent.password), row!.password)))
-    throw new Fault('wrong_password', 422);
-  return row!;
+/** The player whose username and password these are. */
+export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
+  const dsp = await dspByCode(db, sent.code);
+  const who = [dsp.id, String(sent.username).trim()];
+  const player = await tried(db, 'dsp=?3 AND username=?4', who, sent, now);
+  if (player) return player;
+  const known = await db
+    .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
+    .bind(...who)
+    .first();
+  throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
 }
 
-const person = async (sent: Sent) => ({
+/** Checks a signed-in player's own password, for what can't be undone. */
+export async function sure(db: D1Database, { id }: Player, sent: Sent, now: number) {
+  const player = await tried(db, 'id=?3', [id], sent, now);
+  if (!player) throw new Fault('too_many_tries', 429);
+  return player;
+}
+
+const person = (sent: Sent) => ({
   username: names.username(sent),
   first: names.personName(sent, 'first'),
   last: names.personName(sent, 'last'),
-  password: await lock(names.password(sent)),
+  password: names.password(sent),
 });
+
+/** Refuses whoever a DSP has no room for, and a username another there has. */
+async function admit(db: D1Database, dsp: number, username: string, player = 0) {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS ever, count(*) - count(removed_at) AS here,
+         max(username=?2) AS taken
+       FROM players WHERE dsp=?1 AND id<>?3`,
+    )
+    .bind(dsp, username, player)
+    .first<{ ever: number; here: number; taken: 0 | 1 | null }>();
+  if (row!.here >= PLAYERS || row!.ever >= EVER) throw new Fault('dsp_full', 409);
+  if (row!.taken) throw await taken(db, dsp, username);
+}
+
+/** Whether the DSP ?1 still has the invite ?2, and room, as the player ?3 is written into it. Many
+ * may have been let in at once, the invite replaced, or the DSP deleted. */
+const LETS_IN = `EXISTS (SELECT 1 FROM dsps WHERE id=?1 AND invite=?2) AND (
+  SELECT count(*) - count(removed_at)<${PLAYERS} AND count(*)<${EVER}
+  FROM players WHERE dsp=?1 AND id<>?3
+)`;
 
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await invitedTo(db, sent.code, sent.invite);
-  const { username, first, last, password } = await person(sent);
-  const { id } = await named(db, dsp.id, username, async () => {
-    const row = await db
+  const { username, first, last, password: said } = person(sent);
+  await admit(db, dsp.id, username);
+  const password = await lock(said);
+  const made = await named(db, dsp.id, username, () =>
+    db
       .prepare(
         `INSERT INTO players (dsp, username, password, first_name, last_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+         SELECT ?1, ?4, ?5, ?6, ?7, ?8 WHERE ${LETS_IN} RETURNING id`,
       )
-      .bind(dsp.id, username, password, first, last, now)
-      .first<{ id: number }>();
-    return row!;
-  });
-  await doubt(db, id, username, now);
-  return { id, password };
+      .bind(dsp.id, dsp.invite, 0, username, password, first, last, now)
+      .first<{ id: number }>(),
+  );
+  if (!made) {
+    await invitedTo(db, sent.code, sent.invite);
+    throw new Fault('dsp_full', 409);
+  }
+  await doubt(db, made.id, username, now);
+  return { id: made.id, password };
 }
 
 const dspSaid = (sent: Sent) => ({
@@ -157,7 +202,8 @@ export async function checkDsp(db: D1Database, sent: Sent) {
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
   const dsp = dspSaid(sent);
-  const { username, first, last, password } = await person(sent);
+  const { username, first, last, password: said } = person(sent);
+  const password = await lock(said);
   const pass = await digest(String(sent.pass));
   const invite = short(6);
   const made = await coded(
@@ -268,8 +314,8 @@ export async function resetByLink(db: D1Database, token: string, sent: Sent, now
 }
 
 /** Changes a player's own password, for one who knows the old. */
-export async function changePassword(db: D1Database, player: Player, sent: Sent) {
-  const { id, password } = await sure(db, player, sent);
+export async function changePassword(db: D1Database, player: Player, sent: Sent, now: number) {
+  const { id, password } = await sure(db, player, sent, now);
   return renew(db, id, await lock(names.password(sent, 'next')), 'password=?3', password);
 }
 
@@ -287,20 +333,23 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
 }
 
 /** Moves a player to the DSP whose invite they have, which may be the one they were removed from:
- * an invite lets anyone in. Their scores go along, and what they earned for the DSP they leave
- * stays in its total. */
-export async function move(db: D1Database, player: Player, sent: Sent) {
+ * an invite lets anyone in. They join it now. Their scores go along, and what they earned for the
+ * DSP they leave stays in its total. */
+export async function move(db: D1Database, player: Player, sent: Sent, now: number) {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : names.username(sent);
+  if (player.role === 'owner') throw new Fault('owner', 409);
+  await admit(db, dsp.id, username, player.id);
   const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
       db
         .prepare(
-          `UPDATE players SET dsp=?, username=?, role='player', email=NULL, removed_at=NULL
-           WHERE id=? AND dsp=? AND role<>'owner'`,
+          `UPDATE players SET dsp=?1, username=?4, role='player', email=NULL, removed_at=NULL,
+             created_at=?5
+           WHERE id=?3 AND dsp=?6 AND role<>'owner' AND ${LETS_IN}`,
         )
-        .bind(dsp.id, username, player.id, player.dsp.id),
+        .bind(dsp.id, dsp.invite, player.id, username, now, player.dsp.id),
       db
         .prepare(
           `INSERT INTO moved (dsp, period, game, player, points, share)
@@ -318,13 +367,18 @@ export async function move(db: D1Database, player: Player, sent: Sent) {
         .bind(player.id, player.dsp.id),
     ]),
   );
-  if (!moved!.meta.changes) throw new Fault('owner', 409);
+  if (!moved!.meta.changes) {
+    await invitedTo(db, sent.code, sent.invite);
+    await admit(db, dsp.id, username, player.id);
+    throw new Fault('changed', 409);
+  }
+  if (username !== player.username) await doubt(db, player.id, username, now);
 }
 
 /** Deletes a player and everything of theirs. */
-export async function leave(db: D1Database, player: Player, sent: Sent) {
+export async function leave(db: D1Database, player: Player, sent: Sent, now: number) {
   if (player.role === 'owner') throw new Fault('owner', 409);
-  await sure(db, player, sent);
+  await sure(db, player, sent, now);
   const { meta } = await db
     .prepare("DELETE FROM players WHERE id=? AND role<>'owner'")
     .bind(player.id)

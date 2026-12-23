@@ -76,10 +76,16 @@ export async function setRole(db: D1Database, player: Player, id: unknown, { rol
 }
 
 /** Hands the DSP over. Whoever had it stays on as a manager. */
-export async function handOver(db: D1Database, player: Player, id: unknown, sent: Sent) {
+export async function handOver(
+  db: D1Database,
+  player: Player,
+  id: unknown,
+  sent: Sent,
+  now: number,
+) {
   only(player, 'owner');
   const mate = await managed(db, player, id);
-  await sure(db, player, sent);
+  await sure(db, player, sent, now);
   // Either may have moved or handed over since, and the DSP always has one owner.
   const [, taken] = await db.batch([
     db
@@ -162,9 +168,9 @@ export async function editDsp(db: D1Database, player: Player, sent: Sent) {
 }
 
 /** Deletes a DSP with everyone in it. */
-export async function deleteDsp(db: D1Database, player: Player, sent: Sent) {
+export async function deleteDsp(db: D1Database, player: Player, sent: Sent, now: number) {
   only(player, 'owner');
-  await sure(db, player, sent);
+  await sure(db, player, sent, now);
   const { meta } = await db
     .prepare(
       `DELETE FROM dsps WHERE id=?1

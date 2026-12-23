@@ -1,6 +1,7 @@
 import { Refused } from '../games/refused.ts';
 import { drawAhead } from './days.ts';
 import { Fault } from './fault.ts';
+import { lineOf, within } from './limits.ts';
 import { forgetOld } from './purge.ts';
 import { body, error, json } from './respond.ts';
 import { find } from './routes.ts';
@@ -15,10 +16,11 @@ export default {
     if (!route) return error('not_found', 404);
     const reads = request.method === 'GET';
     if (!reads && !isOwn(request)) return error('forbidden', 403);
-    const { answer, params } = route;
+    const { answer, params, cost } = route;
     try {
+      await within(env.ADDRESS, lineOf(request), cost);
       const sent = reads ? {} : await body(request);
-      const asked = { env, db: env.DB, request, now: Date.now(), params, sent };
+      const asked = { env, db: env.DB, request, now: Date.now(), params, sent, cost };
       const answered = await answer(asked);
       return answered instanceof Response ? answered : json(answered ?? {});
     } catch (failure) {
