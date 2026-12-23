@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
 import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
-import { early } from './early.ts';
-import { forgetSignIn, isSignedIn, keep, lastShown, recall } from './kept.ts';
+import { askToday, early } from './early.ts';
+import { forgetSignIn, keep, recall, signedInAs } from './kept.ts';
 import { go } from './route.tsx';
 
 /** Who is here. Nobody knows until the API has said, and `failed` is that it couldn't. */
@@ -28,8 +28,6 @@ let reads = 0;
 let outdated = 0;
 /** The build of the site this is, by the address of its first script. */
 let build: string;
-/** Who was last shown in the browser when this page last showed someone. */
-let left: string | undefined;
 const watching = new Set<() => void>();
 
 /** Whose what is shown is: another account's or DSP's isn't theirs to see. */
@@ -53,9 +51,7 @@ function set(next: Session) {
     keep('build', build);
     keep('dsp', dspOf(next.today.me));
   } else if (next.is !== 'unknown') keep('today', undefined);
-  if (next.is !== 'unknown') keep('shown', whose(shown()));
   if (next.is === 'nobody') forgetSignIn();
-  left = lastShown();
   for (const changed of watching) changed();
 }
 const dspOf = ({ dsp: { code, name, station } }: Player): Dsp => ({ code, name, station });
@@ -108,16 +104,19 @@ function notice({ code, more }: Refusal) {
 }
 
 /** Asks the API as whoever is signed in. */
-export const askAs = <Answer = object>(path: string, sent?: object) =>
-  noticing(ask<Answer>(path, sent, shown()?.id));
+export function askAs<Answer = object>(path: string, sent?: object) {
+  const by = signedInAs();
+  // Another tab may sign someone else in before the answer is here.
+  const isNews = () => [by, undefined].includes(signedInAs());
+  return noticing(ask<Answer>(path, sent, shown()?.id), isNews);
+}
 
-/** Reads the day again, and says how it is. `by` is who was shown in the browser as it was asked
- * for: another tab may sign someone else in before the answer is here. */
-export async function load(asking = ask<Today>('/today'), by = lastShown()): Promise<Today> {
+/** Reads the day again, and says how it is. */
+export async function load({ asked, by } = askToday()): Promise<Today> {
   const read = ++reads;
-  const isNews = () => read > outdated && lastShown() === by;
+  const isNews = () => read > outdated && signedInAs() === by;
   try {
-    const today = await noticing(asking, isNews);
+    const today = await noticing(asked, isNews);
     outdated = read;
     // A board that is open is as old as the day was.
     if (loaded && Date.now() - loaded > STALE) forget('/boards');
@@ -146,19 +145,21 @@ export async function enter() {
 }
 
 /** Finds out who is here, as the site opens. A browser nobody is signed in with asks nothing. */
-export function begin(by: string) {
-  build = by;
+export function begin(script: string) {
+  build = script;
   // Another build may have kept a day that this one can't show.
   if (recall('build') !== build) keep('today', undefined);
-  if (!isSignedIn()) return set({ is: 'nobody' });
+  const by = signedInAs();
+  if (!by) return set({ is: 'nobody' });
   const today = recall<Today>('today');
-  if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });
+  if (today?.me.id === by && (boardOf(today)?.resetsAt ?? 0) > Date.now())
+    set({ is: 'player', today });
   // A slow line may have had no room for it beside the site.
-  const asking = early?.asked.catch((failure) => {
+  const again = (failure: unknown) => {
     if (failure instanceof Refusal) throw failure;
     return ask<Today>('/today');
-  });
-  load(asking, early?.by).catch(() => undefined);
+  };
+  load(early && { ...early, asked: early.asked.catch(again) }).catch(() => undefined);
 }
 
 /** Takes in what a move changed, unless the day or its board has gone on since. */
@@ -218,7 +219,7 @@ export function keepUp() {
     next();
     if (document.hidden) return;
     // Another tab may have signed in, or out.
-    const other = lastShown() !== left;
+    const other = signedInAs() !== shown()?.id;
     const day = session.is === 'player' && boardOf(session.today);
     const over = day && day.resetsAt <= Date.now();
     const old = session.is === 'player' && Date.now() - loaded > STALE;

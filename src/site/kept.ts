@@ -19,12 +19,13 @@ export function keep(name: string, value: unknown) {
   }
 }
 
-/** Who was last shown in this browser, in any of its tabs. */
-export const lastShown = () => recall<string>('shown');
+/** The player the browser may be signed in as, in all its tabs. The API's cookie says so, as a
+ * browser can forget what a page has it remember long before it forgets that. */
+export function signedInAs() {
+  const id = /\bsigned-in=(\d+)/.exec(document.cookie)?.[1];
+  return id === undefined ? undefined : Number(id);
+}
 
-/** Whether someone may be signed in here. The API's cookie says so, as a browser can forget what a
- * page has it remember long before it forgets that. */
-export const isSignedIn = () => document.cookie.includes('signed-in=');
 export function forgetSignIn() {
   document.cookie = 'signed-in=; Path=/; Max-Age=0; Secure; SameSite=Lax';
 }

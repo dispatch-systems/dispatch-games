@@ -63,7 +63,10 @@ test('a DSP is claimed with an emailed code, and its people join by its link', a
     free: 'Speedy43',
   });
   await driver.post('/api/join', { ...joining, username: 'boxedin' });
-  expect((await driver.today()).me).toMatchObject({ username: 'boxedin', role: 'player' });
+  const { me: them } = await driver.today();
+  expect(them).toMatchObject({ username: 'boxedin', role: 'player' });
+  // The site's pages read who it is from this one.
+  expect(driver.cookie).toMatch(new RegExp(`; signed-in=${them.id}$`));
 
   // A new link ends the old one.
   await owner.post('/api/invite');

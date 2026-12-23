@@ -3,7 +3,7 @@ import { Fault } from './fault.ts';
 import { digest, token } from './tokens.ts';
 
 const COOKIE = '__Host-session';
-/** Tells the site's own pages that someone may be signed in, as they can't read the other. */
+/** Tells the site's own pages who may be signed in, as they can't read the other. */
 const SIGN = 'signed-in';
 const DAY = 86_400_000;
 /** The longest a browser keeps a cookie, in days. */
@@ -21,7 +21,7 @@ const both = (value: string, sign: string, seconds: number) => [
   cookie(COOKIE, value, seconds),
   `${SIGN}=${sign}; Path=/; Max-Age=${seconds}; Secure; SameSite=Lax`,
 ];
-const kept = (value: string) => both(value, '1', (LASTS * DAY) / 1000);
+const kept = (value: string, player: number) => both(value, String(player), (LASTS * DAY) / 1000);
 /** Ends the browser's own copies. */
 export const NO_COOKIES = both('', '', 0);
 
@@ -58,7 +58,7 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
       .bind(id),
   ]);
   if (!made!.meta.changes) throw new Fault('wrong_password', 422);
-  return kept(value);
+  return kept(value, id);
 }
 
 function sessionOf(request: Request) {
@@ -126,7 +126,7 @@ export async function signedIn(
   meantFor(request, player.id);
   if (renewed > now - RENEW) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
-  return { player, read, renew: kept(value) };
+  return { player, read, renew: kept(value, player.id) };
 }
 
 /** Signs this browser out. */

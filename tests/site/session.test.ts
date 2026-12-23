@@ -78,7 +78,7 @@ async function open(cookie = 'signed-in=1', build = '/assets/index-a1.js') {
 }
 /** The same, with a player's day on it. */
 async function openAs(id: number) {
-  const site = await open();
+  const site = await open(`signed-in=${id}`);
   await asked('/today').answer(day(id));
   return site;
 }
@@ -159,20 +159,54 @@ test.each([
 ])(
   '%s asked for before another tab signed someone else in is not theirs',
   async (_, said, status) => {
-    await openAs(1);
-    await open();
-    const early = asked('/today');
-    const other = await openAs(2);
-    await early.answer(said, status);
-    expect(theirs()).toBe(2);
-    expect(page.cookie).toBe('signed-in=1');
-    await asked('/today').answer(day(2, board(1)));
-    expect(kept.get('today')).toBe(JSON.stringify(day(2, board(1))));
-    // The other tab, asking as itself, is left alone.
-    void failure(other.askAs('/players'));
-    expect(asked('/players').by).toBe('2');
+    // Whatever the browser remembers of anyone.
+    for (const forget of [() => undefined, () => kept.clear()]) {
+      await openAs(1);
+      forget();
+      await open();
+      const early = asked('/today');
+      await openAs(2);
+      await early.answer(said, status);
+      expect(theirs()).toBe(2);
+      expect(page.cookie).toBe('signed-in=2');
+      await asked('/today').answer(day(2, board(1)));
+      expect(kept.get('today')).toBe(JSON.stringify(day(2, board(1))));
+    }
   },
 );
+
+test('nor does what else was asked for by then sign them out, or show them the day before', async () => {
+  const site = await openAs(1);
+  const players = failure(site.askAs('/players'));
+  const refused = asked('/players');
+  await openAs(2);
+  await refused.answer({ error: 'signed_out' }, 401);
+  expect(await players).toBe('late');
+  expect(page.cookie).toBe('signed-in=2');
+  site.take('wordy', { board: board(1) });
+  const next = await open('signed-in=2');
+  expect(next.lastAnswer(TEAM)).toBeUndefined();
+  await asked('/today').answer(day(2));
+  expect(next.lastAnswer(TEAM)).toBeDefined();
+});
+
+test('a page someone comes back to asks who is here where another tab signed them out', async () => {
+  vi.stubGlobal('localStorage', undefined);
+  (await openAs(1)).keepUp();
+  look(false);
+  look(true);
+  expect(waiting).toEqual([]);
+  look(false);
+  page.cookie = 'signed-in=2';
+  look(true);
+  await asked('/today').answer(day(2));
+  look(false);
+  page.cookie = '';
+  look(true);
+  await asked('/today').answer({ error: 'signed_out' }, 401);
+  look(true);
+  expect(waiting).toEqual([]);
+});
 
 test('a day asked for before a player changed isn’t shown after', async () => {
   const site = await openAs(1);
