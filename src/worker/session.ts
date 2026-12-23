@@ -37,10 +37,11 @@ export interface Known {
   password: string;
 }
 
-/** Signs a player in, and gives the cookies that keep them so. A password changed since they were
+/** Signs a player in, and gives the cookies that keep them so. What the cookie begins with is the
+ * same in all of a player's browsers, and nobody else can tell it. A password changed since they were
  * known signs everyone out, so it keeps them out too. */
 export async function signIn(db: D1Database, { id, password }: Known, now: number) {
-  const value = token();
+  const value = `${await digest(`${id} ${password}`)}.${token()}`;
   const [made] = await db.batch([
     db
       .prepare(
@@ -58,6 +59,14 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
   ]);
   if (!made!.meta.changes) throw new Fault('wrong_password', 422);
   return kept(value);
+}
+
+/** Whose session a request sent, by what its cookie begins with. Nobody has looked it up yet, but
+ * one that was changed is nobody's. */
+export function holderOf(request: Request) {
+  const value = held(request, COOKIE);
+  if (!value) throw new Fault('signed_out', 401);
+  return value.split('.')[0]!;
 }
 
 /** Refuses what a page asks for someone else. It says whose it is, as another of the browser's may

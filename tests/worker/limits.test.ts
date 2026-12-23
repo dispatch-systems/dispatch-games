@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { dayAt } from '../../src/worker/clock.ts';
 import { lineOf, within } from '../../src/worker/limits.ts';
 import { find } from '../../src/worker/routes.ts';
-import { signIn } from '../../src/worker/session.ts';
+import { holderOf, signIn } from '../../src/worker/session.ts';
 import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
 
 /** What `ask` is answered `times` over. A minute may turn meanwhile, and count from nothing again,
@@ -41,7 +41,21 @@ test('one address sends a few codes a minute, and all of them so many a day', as
 test('a player who asks for too much is refused, and the others at their address are not', async () => {
   const { id } = await makeDsp();
   const [busy, calm] = [await makePlayer(id, { role: 'manager' }), await makePlayer(id)];
-  expect(await over(121, () => busy.post('/api/invite'))).toEqual([200, 429]);
+  let asked = 0;
+  busy.db = new Proxy(DB, {
+    get: (db, name) => {
+      asked++;
+      return (db[name as keyof D1Database] as () => unknown).bind(db);
+    },
+  });
+  const ask = async () => {
+    const before = asked;
+    const { status } = await busy.post('/api/invite');
+    // What is refused costs nothing more.
+    expect(asked > before).toBe(status === 200);
+    return { status };
+  };
+  expect(await over(301, ask)).toEqual([200, 429]);
   const beside = new Browser(busy.address);
   beside.cookie = calm.cookie;
   expect((await beside.get('/api/today')).status).toBe(200);
@@ -87,6 +101,19 @@ test('a phone in use stays signed in beside a browser that forgets each day', as
     expect((await phone.get('/api/today')).status, `day ${day}`).toBe(200);
   }
   vi.useRealTimers();
+});
+
+test("a player's browsers count together, and with nobody else's", async () => {
+  const { id } = await makeDsp();
+  const [one, other] = [await makePlayer(id), await makePlayer(id)];
+  const [again] = await signIn(DB, { id: one.id, password: '' }, Date.now());
+  const holder = (cookie: string) =>
+    holderOf(new Request('https://games.test', { headers: { cookie } }));
+  expect(holder(again!.split(';')[0]!)).toBe(holder(one.cookie));
+  expect(holder(other.cookie)).not.toBe(holder(one.cookie));
+  // Nobody counts as someone else by saying they are.
+  one.cookie = one.cookie.replace(holder(one.cookie), holder(other.cookie));
+  expect((await one.get('/api/today')).status).toBe(401);
 });
 
 test('a DSP has five hundred players, and as many again removed from it', async () => {

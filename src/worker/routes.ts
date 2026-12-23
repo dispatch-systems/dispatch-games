@@ -12,7 +12,15 @@ import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, moveReads, today, todayReads } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIES, signedIn, signIn, signOut, type Known, type Who } from './session.ts';
+import {
+  holderOf,
+  NO_COOKIES,
+  signedIn,
+  signIn,
+  signOut,
+  type Known,
+  type Who,
+} from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -37,9 +45,10 @@ type Reads = (asked: Asked, who: Who) => D1PreparedStatement[];
 const signed =
   (answer: PlayerAnswer, reads: Reads = () => []): Answer =>
   async (asked) => {
-    const { db, request, now } = asked;
+    const { env, db, request, now, cost } = asked;
+    // Before anything is read, which is most of what a request costs.
+    await within(env.PLAYER, holderOf(request), cost);
     const { player, read, renew } = await signedIn(db, request, now, (who) => reads(asked, who));
-    await within(asked.env.PLAYER, String(player.id), asked.cost);
     const answered = await answer({ ...asked, player, read });
     return answered instanceof Response ? answered : json(answered ?? {}, { cookies: renew });
   };
