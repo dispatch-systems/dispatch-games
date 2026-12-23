@@ -161,12 +161,13 @@ export async function editDsp(db: D1Database, player: Player, sent: Sent) {
     await db.prepare('UPDATE dsps SET wanted=? WHERE id=?').bind(waiting, dsp.id).run();
     return { waiting: !same };
   }
-  await coded(
+  const { meta } = await coded(
     db
-      .prepare('UPDATE dsps SET code=?, name=?, station=? WHERE id=?')
+      .prepare('UPDATE dsps SET code=?, name=?, station=? WHERE id=? AND verified=0')
       .bind(code, wanted.name, wanted.station, dsp.id)
       .run(),
   );
+  if (!meta.changes) throw new Fault('changed', 409);
   return { waiting: false };
 }
 

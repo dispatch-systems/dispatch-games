@@ -132,7 +132,11 @@ export async function today(db: D1Database, player: Player, now: number) {
   ]);
   const saved = plays!.results as { game: string; play: string; points: number | null }[];
   const off = (hidden!.results as { game: string }[]).map(({ game }) => game);
-  const finished = saved.flatMap(({ game, points }) => (points === null ? [] : [{ game, points }]));
+  // One whose scores were removed since has no place in its DSP either.
+  const ranks = (kept!.results as Kept[]).filter(({ rank }) => rank !== null);
+  const finished = saved.flatMap(({ game, points }) =>
+    points !== null && ranks.some((each) => each.game === game) ? [{ game, points }] : [],
+  );
   const placed = await places(db, player, day, finished, now);
   const boards = Object.entries(days)
     .filter(([game]) => !off.includes(game))
@@ -160,17 +164,18 @@ export async function move(
 ): Promise<{ board: Board; team?: Row[] }> {
   const rules = DAILY[game]!;
   const day = dayAt(now);
-  const [days, [plays, kept]] = await Promise.all([
+  const [days, [plays, kept, hidden]] = await Promise.all([
     daysOn(db, day),
     db.batch([
       db
         .prepare('SELECT play, stamp FROM plays WHERE player=? AND day=? AND game=?')
         .bind(player.id, day, game),
       db.prepare('SELECT totals FROM records WHERE player=? AND game=?').bind(player.id, game),
+      db.prepare('SELECT game FROM hidden WHERE game=?').bind(game),
     ]),
   ]);
   const given = days[game];
-  if (!given) throw new Fault('no_game_today', 503);
+  if (!given || hidden!.results.length) throw new Fault('no_game_today', 503);
   const row = plays!.results[0] as { play: string; stamp: number } | undefined;
   const before: unknown = row ? JSON.parse(row.play) : rules.start;
   const over = rules.points(before, given.data) !== null;
@@ -260,7 +265,7 @@ export async function move(
   if (!answers[0]!.meta.changes) throw new Fault('moved', 409);
   const mates = finished ? rows(answers.pop()!) : undefined;
   const record = answers.pop()!.results[0] as Kept;
-  const scored = points === null ? [] : [{ game, points }];
+  const scored = points === null || record.rank === null ? [] : [{ game, points }];
   const placed = await places(db, player, day, scored, now);
   const shown = { game, day, given, play: after, kept: record, places: placed[game] };
   return { board: board(shown), team: mates };

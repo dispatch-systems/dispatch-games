@@ -423,7 +423,7 @@ test('someone removed may only move, and what they earned stays with the DSP the
       .all(),
   ).toMatchObject({
     results: [
-      { dsp: null, points: 5 },
+      { dsp: to.id, points: 5 },
       { dsp: from.id, points: 11 },
     ],
   });

@@ -114,6 +114,10 @@ test('a hidden game is shown to nobody, and what is left of a list is counted', 
   expect((await players[0]!.today()).games).toHaveProperty('wordy');
   await browser.post('/api/admin/games/wordy', { shown: false });
   expect((await players[0]!.today()).games).not.toHaveProperty('wordy');
+  // Nor does a page that has it open still.
+  expect(
+    await players[0]!.move('wordy', 'guess', { day: '2030-01-10' }, 0, { word: 'crane' }),
+  ).toMatchObject({ error: 'no_game_today' });
   const { games } = await overview(browser);
   expect(games.find(({ game }) => game === 'wordy')).toMatchObject({ shown: false, left: 18 });
   expect(games.find(({ game }) => game === 'huey')).toMatchObject({ shown: true, left: null });
@@ -150,7 +154,7 @@ test('three perfect days in a row are reported, and their scores can be removed'
   expect(await points(lucky, 'dsp/overall/today')).toEqual([]);
   const { wordy } = (await lucky.today()).games;
   expect(wordy!.record).toMatchObject({ played: 3, streak: 0, points: 0 });
-  expect(wordy!.result).toMatchObject({ rank: null });
+  expect(wordy!.result).toMatchObject({ rank: null, places: null });
 });
 
 test('a reported username is changed or let be, and anyone can be let set a password', async () => {

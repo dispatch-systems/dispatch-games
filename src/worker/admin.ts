@@ -230,7 +230,7 @@ export async function settle(db: D1Database, id: unknown, { remove }: Sent, now:
         `UPDATE ${table} SET points=${table}.points-gone.share, share=${table}.share-gone.share
          FROM (SELECT * FROM ${table} WHERE player=?1 AND game=?2) gone
          WHERE ${table}.player=?1 AND ${table}.game='${OVERALL}' AND ${table}.period=gone.period
-           ${table === 'moved' ? 'AND moved.dsp IS gone.dsp' : ''}`,
+           ${table === 'moved' ? 'AND moved.dsp=gone.dsp' : ''}`,
       ),
       each(
         `DELETE FROM ${table} WHERE player=?1 AND (game=?2 OR (game='${OVERALL}' AND points<=0))`,

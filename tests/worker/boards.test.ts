@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Leaderboard } from '../../src/worker/boards.ts';
+import { leaderboard, type Leaderboard } from '../../src/worker/boards.ts';
 import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer } from './site.ts';
 
 const DAY = '2030-01-10';
@@ -69,6 +69,26 @@ test('a board is made again once a minute, and shows whoever looks as they are n
   const seen = await Promise.all([1, 2, 3].map(() => board(mate, 'all/wordy/today')));
   for (const each of seen) expect(each.rows.find(({ me }) => me)).toMatchObject({ points: 25 });
   expect(points(await board(mate, 'all/wordy/today'))).toEqual([60, 25]);
+});
+
+test('a board that was ended while it was being made is not kept', async () => {
+  const { players } = await dspOf([10]);
+  const { me } = await players[0]!.today();
+  // The platform owner acts just after the scores are read.
+  const slow = new Proxy(DB, {
+    get: (db, name) => {
+      const value = db[name as keyof D1Database] as (...given: unknown[]) => unknown;
+      if (name !== 'batch') return value.bind(db);
+      return async (...given: unknown[]) => {
+        const read = await value.apply(db, given);
+        await DB.prepare('DELETE FROM boards').run();
+        return read;
+      };
+    },
+  });
+  const asked = { who: 'all', game: 'wordy', period: 'today' };
+  expect(points(await leaderboard(slow, me, asked, Date.now()))).toEqual([10]);
+  expect((await DB.prepare('SELECT * FROM boards').all()).results).toEqual([]);
 });
 
 test('past the fiftieth, a player still sees their place', async () => {

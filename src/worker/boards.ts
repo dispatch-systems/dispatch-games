@@ -8,8 +8,8 @@ import { OVERALL, rows, team, type Row } from './team.ts';
 const FRESH = 60_000;
 /** How many a board lists, beside whoever is looking. */
 const LISTED = 50;
-/** The most scores a board keeps the places of. Between two of them a place is the nearest. */
-const STEPS = 2000;
+/** How many scores a board keeps the exact places of, and about how many of those below them. */
+const STEPS = 1000;
 /** How many of a DSP's best its average is of. It needs that many. */
 const TEAM = 5;
 
@@ -51,16 +51,23 @@ const STATION = `FROM dsps CROSS JOIN players player ON player.dsp=dsps.id
   CROSS JOIN scores ON scores.player=player.id AND scores.period=?1 AND scores.game=?2
   WHERE dsps.station=?3 AND dsps.verified=1 AND player.removed_at IS NULL`;
 
-/** What each player earned for each DSP. `scores` has everything of theirs, so what they earned
- * where they are now is that without what they moved away from. */
-const EARNED = `
-  SELECT player.dsp, scores.player, scores.points - coalesce((
+/** What each player earned for the DSP they are at. `scores` has everything of theirs, so that is
+ * what is left of it without what they moved away from. */
+const HERE = `SELECT player.dsp, scores.player, scores.points - coalesce((
     SELECT sum(points) FROM moved
     WHERE moved.player=scores.player AND moved.period=?1 AND moved.game=?2
-  ), 0) AS points
-  FROM scores JOIN players player ON player.id=scores.player
+  ), 0) AS points`;
+/** What each player earned for each DSP. Someone removed counts as one who moved does. */
+const EARNED = `${HERE}
+  FROM scores CROSS JOIN players player ON player.id=scores.player
   WHERE scores.period=?1 AND scores.game=?2
   UNION ALL SELECT dsp, player, points FROM moved WHERE period=?1 AND game=?2`;
+/** The same for one DSP. */
+const EARNED_AT = `${HERE}
+  FROM players player CROSS JOIN scores
+    ON scores.player=player.id AND scores.period=?1 AND scores.game=?2
+  WHERE player.dsp=?3
+  UNION ALL SELECT dsp, player, points FROM moved WHERE dsp=?3 AND period=?1 AND game=?2`;
 
 const TEAMS = `
   WITH people AS (
@@ -102,40 +109,45 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
     count += level.count;
   }
   const every = Math.ceil(steps.length / STEPS);
+  const kept = steps.filter((_, i) => i < STEPS || i % every === 0);
   return {
     rows: best!.results as unknown as One[],
-    steps: steps.filter((_, i) => i % every === 0),
+    steps: kept,
     count,
   };
 }
 
 /** Each board of `wanted`, no more than a minute old. Of many asking for an old one, the first
- * makes it again and the others are given it as it was. */
+ * makes it again and the others are given it as it was. What is made is kept only if nothing
+ * ended it meanwhile, as what the platform owner does ends them all. */
 async function boards(db: D1Database, wanted: Which[], now: number) {
   const keyOf = ({ of, period, game }: Which) => `${of} ${period} ${game}`;
   const { results } = await db
-    .prepare('SELECT key, made_at, data FROM boards WHERE key IN (SELECT value FROM json_each(?))')
+    .prepare(
+      `SELECT key, made_at, stamp, data FROM boards
+       WHERE data IS NOT NULL AND key IN (SELECT value FROM json_each(?))`,
+    )
     .bind(JSON.stringify(wanted.map(keyOf)))
-    .all<{ key: string; made_at: number; data: string }>();
+    .all<{ key: string; made_at: number; stamp: number; data: string }>();
   return Promise.all(
     wanted.map(async (which) => {
       const key = keyOf(which);
       const saved = results.find((row) => row.key === key);
       if (saved && saved.made_at > now - FRESH) return JSON.parse(saved.data) as Made;
-      if (saved) {
-        const { meta } = await db
-          .prepare('UPDATE boards SET made_at=? WHERE key=? AND made_at=?')
-          .bind(now, key, saved.made_at)
-          .run();
-        if (!meta.changes) return JSON.parse(saved.data) as Made;
-      }
+      const stamp = crypto.getRandomValues(new Uint32Array(1))[0]!;
+      const { meta } = await db
+        .prepare(
+          `INSERT INTO boards (key, made_at, stamp) VALUES (?, ?, ?)
+           ON CONFLICT DO UPDATE SET made_at=excluded.made_at, stamp=excluded.stamp
+           WHERE stamp IS ? OR data IS NULL`,
+        )
+        .bind(key, now, stamp, saved?.stamp ?? null)
+        .run();
+      if (saved && !meta.changes) return JSON.parse(saved.data) as Made;
       const made = await make(db, which);
       await db
-        .prepare(
-          `INSERT INTO boards (key, made_at, data) VALUES (?, ?, ?)
-           ON CONFLICT DO UPDATE SET made_at=excluded.made_at, data=excluded.data`,
-        )
-        .bind(key, now, JSON.stringify(made))
+        .prepare('UPDATE boards SET data=? WHERE key=? AND stamp=?')
+        .bind(JSON.stringify(made), key, stamp)
         .run();
       return made;
     }),
@@ -202,7 +214,7 @@ async function teams(db: D1Database, { dsp }: Player, period: string, game: stri
   const row = { name: dsp.code, sub: dsp.name, me: true };
   if (!dsp.verified) return { rows: listed, mine: row };
   const score = await db
-    .prepare(`SELECT count(DISTINCT player) AS scored FROM (${EARNED}) WHERE dsp=?3 AND points>0`)
+    .prepare(`SELECT count(DISTINCT player) AS scored FROM (${EARNED_AT}) WHERE points>0`)
     .bind(period, game, dsp.id)
     .first<{ scored: number }>();
   return { rows: listed, mine: { ...row, scored: score!.scored } };

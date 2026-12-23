@@ -3,7 +3,10 @@ CREATE TABLE boards (
   -- Whose, the period and the game, such as `station:DNX4 2026-12 wordy`.
   key TEXT PRIMARY KEY,
   made_at INTEGER NOT NULL,
-  data TEXT NOT NULL
+  -- By chance as each making of it begins, so one that was overtaken isn't kept.
+  stamp INTEGER NOT NULL,
+  -- Nothing until it is first made.
+  data TEXT
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX dsps_station ON dsps (station);
