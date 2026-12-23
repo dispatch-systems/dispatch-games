@@ -204,10 +204,7 @@ export function keepUp() {
     if (left > 0) wait = SOON;
     timer = setTimeout(turn, Math.min(Math.max(left, wait), 2 ** 31 - 1));
   };
-  const read = () => {
-    clearTimeout(timer);
-    load().catch(next);
-  };
+  const read = () => void load().catch(next);
   // The API can be out of reach, and a clock ahead of the day. It is asked less and less often,
   // and by a page nobody looks at only once until they do.
   const turn = () => {
@@ -220,9 +217,8 @@ export function keepUp() {
     if (document.hidden) return;
     // Another tab may have signed in, or out.
     const other = keptBy() !== left;
-    const ends = (session.is === 'player' && boardOf(session.today)?.resetsAt) || Infinity;
-    // A clock ahead of the day has read it after its end, and `turn` sees to that.
-    const over = loaded < ends && ends <= Date.now();
+    const day = session.is === 'player' && boardOf(session.today);
+    const over = day && day.resetsAt <= Date.now();
     const old = session.is === 'player' && Date.now() - loaded > STALE;
     if (other || over || old || session.is === 'unknown') read();
   };
