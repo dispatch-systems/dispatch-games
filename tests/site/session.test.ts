@@ -197,6 +197,14 @@ test('what let someone in isn’t asked for again when their day can’t be read
   expect(theirs()).toBe(1);
 });
 
+test('nor when too many ask at once for the day', async () => {
+  const site = await open('');
+  const entering = failure(site.enter());
+  await asked('/today').answer({ error: 'too_many' }, 429);
+  expect(await entering).toBe('none');
+  expect(location.pathname).toBe('/');
+});
+
 test('nobody else’s day is left in a browser that is full', async () => {
   const site = await openAs(1);
   localStorage.setItem = () => {

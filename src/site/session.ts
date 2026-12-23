@@ -136,7 +136,7 @@ export async function enter() {
   try {
     await load();
   } catch (failure) {
-    if (failure instanceof Refusal) throw failure;
+    if (failure instanceof Refusal && failure.code !== 'too_many') throw failure;
     set({ is: 'unknown', failed: true });
     go('/', { instead: true });
   }
