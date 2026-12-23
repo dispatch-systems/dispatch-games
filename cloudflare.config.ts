@@ -11,8 +11,7 @@ const LOCAL = '10ca1000-0000-4000-8000-000000000000';
 // has a database of its own.
 const databases: Record<string, Parameters<typeof bindings.d1>[0]> = {
   dev: { id: '9e313540-dd8d-402d-86ad-b429a162af57' },
-  // The live site's isn't made yet, so it has no ID and a deploy of it fails.
-  production: { name: 'dispatch-games' },
+  production: { id: 'e1f861da-69d8-4a85-b285-f33b9a5577e3' },
   // On this machine alone: `npm run dev`, and the tests.
   development: { id: LOCAL },
   test: { id: LOCAL },
