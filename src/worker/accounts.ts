@@ -13,6 +13,10 @@ const TRIES = 10;
 const WAIT = 15 * MINUTE;
 /** The most DSPs one address may claim. */
 const CLAIMS = 5;
+/** The most players a DSP has, and with those removed from it lately. Whatever shows a DSP reads all
+ * of them, and its invite lets anyone in. */
+const PLAYERS = 500;
+const EVER = 1000;
 
 /** Whether a write failed because someone else has the name. */
 const isTaken = (failure: unknown) =>
@@ -37,6 +41,9 @@ async function free(db: D1Database, dsp: number, name: string) {
   return `${base}${next}`;
 }
 
+const taken = async (db: D1Database, dsp: number, username: string) =>
+  new Fault('username_taken', 409, { free: await free(db, dsp, username) });
+
 /** Writes a username, or says which one is free. */
 export async function named<T>(
   db: D1Database,
@@ -48,7 +55,7 @@ export async function named<T>(
     return await write();
   } catch (failure) {
     if (!isTaken(failure)) throw failure;
-    throw new Fault('username_taken', 409, { free: await free(db, dsp, username) });
+    throw await taken(db, dsp, username);
   }
 }
 
@@ -126,13 +133,29 @@ const person = async (sent: Sent) => ({
   username: await names.username(sent),
   first: names.personName(sent, 'first'),
   last: names.personName(sent, 'last'),
-  password: await lock(names.password(sent)),
+  password: names.password(sent),
 });
+
+/** Refuses whoever a DSP has no room for, and a username another there has. */
+async function admit(db: D1Database, dsp: number, username: string, player = 0) {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS ever, count(*) - count(removed_at) AS here,
+         max(username=?2 AND id<>?3) AS taken
+       FROM players WHERE dsp=?1`,
+    )
+    .bind(dsp, username, player)
+    .first<{ ever: number; here: number; taken: 0 | 1 | null }>();
+  if (row!.here >= PLAYERS || row!.ever >= EVER) throw new Fault('dsp_full', 409);
+  if (row!.taken) throw await taken(db, dsp, username);
+}
 
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await invitedTo(db, sent.code, sent.invite);
-  const { username, first, last, password } = await person(sent);
+  const { username, first, last, ...said } = await person(sent);
+  await admit(db, dsp.id, username);
+  const password = await lock(said.password);
   const { id } = await named(db, dsp.id, username, async () => {
     const row = await db
       .prepare(
@@ -164,7 +187,8 @@ export async function checkDsp(db: D1Database, sent: Sent) {
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
   const dsp = await dspSaid(sent);
-  const { username, first, last, password } = await person(sent);
+  const { username, first, last, ...said } = await person(sent);
+  const password = await lock(said.password);
   const pass = await digest(String(sent.pass));
   const invite = short(6);
   const made = await coded(
@@ -300,6 +324,7 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : await names.username(sent);
+  await admit(db, dsp.id, username, player.id);
   const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
       db

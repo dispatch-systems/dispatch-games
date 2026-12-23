@@ -77,3 +77,33 @@ test('a player stays signed in with their last twenty browsers', async () => {
   await signIn(DB, known, Date.now() + 20);
   expect((await player.get('/api/today')).status).toBe(401);
 });
+
+test('a DSP has five hundred players, and as many again removed from it', async () => {
+  const { id, code, invite } = await makeDsp();
+  const add = (count: number, removed: number | null) =>
+    DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?1)
+       INSERT INTO players (dsp, username, password, created_at, removed_at)
+       SELECT ?2, 'many'||i||iif(?3 IS NULL, '', '_'), '', 0, ?3 FROM n`,
+    )
+      .bind(count, id, removed)
+      .run();
+  const join = (username: string) =>
+    new Browser().post('/api/join', { code, invite, username, password: 'drivers24' });
+  const full = { status: 409, error: 'dsp_full' };
+  await add(500, null);
+  expect(await join('late')).toMatchObject(full);
+  const elsewhere = await makePlayer((await makeDsp()).id);
+  expect(await elsewhere.post('/api/move', { code, invite })).toMatchObject(full);
+  await DB.prepare("UPDATE players SET removed_at=1 WHERE dsp=? AND username='many7'")
+    .bind(id)
+    .run();
+  expect(await join('Many8')).toMatchObject({ error: 'username_taken', free: 'Many501' });
+  expect(await join('late')).toEqual({ status: 200 });
+
+  await add(499, 1);
+  await DB.prepare("UPDATE players SET removed_at=1 WHERE dsp=? AND username='late'")
+    .bind(id)
+    .run();
+  expect(await join('later')).toMatchObject(full);
+});

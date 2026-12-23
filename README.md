@@ -72,8 +72,8 @@ and the site keeps what it was told. A test holds the longest day of every daily
 requests, and `npm run sizes` the first visit to 90 KB.
 
 One address, and one player, may ask for so much a minute, each request counted by what answering it
-costs (`COSTS` in `src/worker/routes.ts`), and 1,000 emails are sent in a day. Nobody honest should
-meet these limits.
+costs (`COSTS` in `src/worker/routes.ts`). A DSP has 500 players at most, a player is signed in with
+20 browsers, and 1,000 emails are sent in a day. Nobody honest should meet any of these.
 
 ## The lists
 
