@@ -5,7 +5,7 @@ const DAY = 86_400_000;
 const PLAYS = 60;
 /** How many days someone removed from a DSP has to move to another. */
 const REMOVED = 90;
-/** How many days nobody plays at an unverified DSP before its code is free again. */
+/** How many days nobody plays at an unverified DSP, or joins it, before its code is free again. */
 const IDLE = 30;
 /** How long a sign-in lasts unused. */
 const SESSIONS = 400;
@@ -25,9 +25,9 @@ export async function forgetOld(db: D1Database, now: number) {
     db.prepare('DELETE FROM players WHERE removed_at<?').bind(now - REMOVED * DAY),
     db
       .prepare(
-        `DELETE FROM dsps WHERE verified=0 AND created_at<? AND NOT EXISTS (
-           SELECT 1 FROM players JOIN plays ON plays.player=players.id
-           WHERE players.dsp=dsps.id AND plays.day>=?
+        `DELETE FROM dsps WHERE verified=0 AND created_at<?1 AND NOT EXISTS (
+           SELECT 1 FROM players LEFT JOIN plays ON plays.player=players.id AND plays.day>=?2
+           WHERE players.dsp=dsps.id AND (plays.day IS NOT NULL OR players.created_at>=?1)
          )`,
       )
       .bind(now - IDLE * DAY, day(IDLE)),

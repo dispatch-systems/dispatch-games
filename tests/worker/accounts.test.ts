@@ -525,7 +525,12 @@ test('a doubtful name taken on the way to another DSP is put up for a look too',
 });
 
 test('each night ends what nobody came back for', async () => {
-  const [idle, known] = await Promise.all([makeDsp(), makeDsp({ verified: true })]);
+  const [idle, late, known] = [await makeDsp(), await makeDsp(), await makeDsp({ verified: true })];
+  // Nobody has played there yet, but someone joined this week.
+  const { id: joined } = await makePlayer(late.id);
+  await DB.prepare('UPDATE players SET created_at=? WHERE id=?')
+    .bind(Date.parse('2030-04-05T20:00:00Z'), joined)
+    .run();
   const gone = await makePlayer(known.id);
   await DB.prepare('UPDATE players SET removed_at=? WHERE id=?')
     .bind(Date.parse('2030-01-10T00:00:00Z'), gone.id)
@@ -534,6 +539,7 @@ test('each night ends what nobody came back for', async () => {
     worker.scheduled(createScheduledController({ scheduledTime: new Date(scheduledTime) }), env);
   await night('2030-04-09T08:10:00Z');
   expect(await count('dsps WHERE id=?', idle.id)).toBe(0);
+  expect(await count('dsps WHERE id=?', late.id)).toBe(1);
   expect(await count('dsps WHERE id=?', known.id)).toBe(1);
   expect(await count('players WHERE id=?', gone.id)).toBe(1);
   await night('2030-04-11T08:10:00Z');
