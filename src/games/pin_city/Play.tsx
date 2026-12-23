@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { Playing } from '../screens.ts';
 import { Beside, Scored } from '../shared/Beside.tsx';
 import { Progress } from '../shared/Progress.tsx';
@@ -94,7 +95,8 @@ export function Play({ board, send, finish }: Playing<PinCityBoard>) {
               hold(event);
             }}
             onPointerMove={(event) => {
-              if (held?.pointer === event.pointerId) hold(event);
+              // In the frame of the move. React would leave it for the next.
+              if (held?.pointer === event.pointerId) flushSync(() => hold(event));
             }}
             onPointerUp={drop}
             onPointerCancel={drop}
