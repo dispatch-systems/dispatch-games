@@ -15,6 +15,8 @@ export function Picker({
 }) {
   const [tint, setTint] = useState({ hue: 0, saturation: 0 });
   const [light, setLight] = useState(100);
+  /** What is typed in hex, until the field is left or, as a finger can without leaving it, the
+   * color is picked otherwise. */
   const [draft, setDraft] = useState<string>();
   const pointer = useRef<number | null>(null);
   const point = marker(tint);
@@ -26,7 +28,10 @@ export function Picker({
     const x = ((event.clientX - box.left) * 2) / box.width - 1;
     const y = ((event.clientY - box.top) * 2) / box.height - 1;
     // In the frame of the move. React would leave it for the next.
-    flushSync(() => setTint((previous) => atPoint(x, y, previous.hue)));
+    flushSync(() => {
+      setTint((previous) => atPoint(x, y, previous.hue));
+      setDraft(undefined);
+    });
   }
 
   function end(event: PointerEvent<HTMLDivElement>) {
@@ -97,7 +102,10 @@ export function Picker({
             disabled={busy}
             value={light}
             style={{ '--bright': '#' + hex(tint, 100), color }}
-            onChange={(event) => setLight(event.currentTarget.valueAsNumber)}
+            onChange={(event) => {
+              setLight(event.currentTarget.valueAsNumber);
+              setDraft(undefined);
+            }}
           />
           <Sun size={22} aria-hidden="true" />
         </div>
