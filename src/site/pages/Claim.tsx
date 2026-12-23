@@ -7,6 +7,7 @@ import { EmailCode, type Proving } from '../ui/EmailCode.tsx';
 import { Account, DspFields, Form } from '../ui/Form.tsx';
 import { Solo, Steps } from '../ui/Solo.tsx';
 
+type Asked = 'name' | 'code' | 'station' | 'username' | 'first' | 'last';
 const STEPS = 4;
 const PAGES = { before: '/', email: '/claim', code: '/claim/code', after: '/claim/dsp' };
 
@@ -14,7 +15,7 @@ const PAGES = { before: '/', email: '/claim', code: '/claim/code', after: '/clai
  * step has an address of its own, `/claim/<step>`. */
 export default function Claim({ step = 'email' }: { step?: string }) {
   const session = useSession();
-  const [said, say] = useDraft<Proving & { name: string; code: string; station: string }>('claim');
+  const [said, say] = useDraft<Proving & Record<Asked, string>>('claim');
   const enterBy = useEntering();
 
   // Back from Home leads here.
@@ -48,14 +49,15 @@ export default function Claim({ step = 'email' }: { step?: string }) {
               await byPass(enterBy('/claim', { pass, name, station, ...by, ...names }, by));
             } catch (failure) {
               // Someone else took it since it was free.
-              if (isRefused(failure, 'code_taken')) return () => go('/claim/taken');
-              throw failure;
+              if (!isRefused(failure, 'code_taken')) throw failure;
+              say({ username, ...names });
+              return () => go('/claim/taken');
             }
             endDraft('claim');
             return () => go('/invite', { instead: true });
           }}
         >
-          <Account />
+          <Account said={said} />
         </Form>
       </Solo>
     );

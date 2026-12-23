@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ask, isRefused } from '../ask.ts';
+import type { Say } from '../draft.ts';
 import { Elsewhere, go } from '../route.tsx';
 import { Field, Form } from './Form.tsx';
 import { Solo, Steps } from './Solo.tsx';
@@ -33,7 +34,7 @@ export function EmailCode({
   /** How many steps all of it takes, of which these are the first two. */
   steps?: number;
   said: Partial<Proving>;
-  say: (more: Partial<Proving>) => void;
+  say: Say<Proving>;
 }) {
   /** How many codes they asked for here: each is typed into an empty field. */
   const [asked, setAsked] = useState(0);
@@ -52,14 +53,17 @@ export function EmailCode({
             const address = typed.email!.trim();
             const isSame = address === email;
             if (isSame && pass) return () => go(pages.after);
-            if (!isSame || Date.now() - sent > FRESH) {
+            const isNew = !isSame || Date.now() - sent > FRESH;
+            if (isNew) {
               await ask('/email', { email: address }).catch((failure: unknown) => {
                 // One is there already, though its answer was lost or another tab asked for it.
                 if (!isRefused(failure, 'too_many_codes')) throw failure;
               });
-              say({ email: address, sent: Date.now(), pass: undefined });
             }
-            return () => go(pages.code);
+            return () => {
+              if (isNew) say({ email: address, sent: Date.now(), pass: undefined });
+              go(pages.code);
+            };
           }}
         >
           <Field
@@ -86,7 +90,12 @@ export function EmailCode({
         send={async ({ digits = '' }) => {
           tried.current = digits;
           try {
-            say(await ask<Pick<Proving, 'pass' | 'dsps'>>('/email/check', { email, code: digits }));
+            const proven = await ask<Pick<Proving, 'pass' | 'dsps'>>('/email/check', {
+              email,
+              code: digits,
+            });
+            // They may have gone back and given another address. The code itself is used up.
+            say((before) => (before.email === email ? { ...proven, sent: 0 } : {}));
           } catch (failure) {
             // Another is sent now, however soon.
             if (isRefused(failure, 'code_expired')) say({ sent: 0 });

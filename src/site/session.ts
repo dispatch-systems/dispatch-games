@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
 import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
+import { forgetDrafts } from './draft.ts';
 import { askToday, early } from './early.ts';
 import { forgetSignIn, keep, recall, signedInAs } from './kept.ts';
 import { go } from './route.tsx';
@@ -39,7 +40,10 @@ const boardOf = (today?: Today): Board | undefined => today && Object.values(tod
 function set(next: Session) {
   const [last, me] = [session, shown()];
   session = same(last, next);
-  if (whose(shown()) !== whose(me)) forgetOwn();
+  if (whose(shown()) !== whose(me)) {
+    forgetOwn();
+    if (last.is !== 'unknown') forgetDrafts();
+  }
   if (next.is === 'player') {
     if (last.is === 'player' && boardOf(last.today)?.day !== boardOf(next.today)?.day)
       forget('/boards');
@@ -136,7 +140,8 @@ export const reload = () => void load().catch(() => undefined);
  * reads it. Where that can't be, it is all there is left to ask for: what let them in may work only
  * once. */
 export async function enter(day: Partial<Today> = {}) {
-  if (day.me) {
+  // Another tab may have signed someone else in since.
+  if (day.me && day.me.id === signedInAs()) {
     outdated = reads;
     loaded = Date.now();
     return set({ is: 'player', today: day as Today });

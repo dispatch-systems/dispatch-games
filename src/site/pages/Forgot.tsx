@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { isRefused } from '../ask.ts';
+import { Refusal } from '../ask.ts';
 import { endDraft, useDraft } from '../draft.ts';
 import { useEntering } from '../entering.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
@@ -14,6 +14,8 @@ const PAGES = {
   code: '/forgot/code',
   after: '/forgot/password',
 };
+
+const ENDED = ['code_expired', 'no_dsp', 'changed'];
 
 /** What to do about a forgotten password: a manager makes a link, and whoever claimed the DSP
  * proves their email address, a page for each step at `/forgot/<step>`. */
@@ -45,7 +47,7 @@ function NewPassword({
   dsps,
   ended,
 }: Pick<Proving, 'pass' | 'dsps'> & {
-  /** Where it was too long ago that they proved their address. */
+  /** Where it was too long ago that they proved their address, or the DSP was changed since. */
   ended: () => void;
 }) {
   const [code, setCode] = useState(dsps[0]?.code);
@@ -82,7 +84,7 @@ function NewPassword({
         send={async ({ password = '' }) => {
           const by = { code: dsp.code, username: dsp.username, password };
           await enterBy('/email/reset', { pass, ...by }, by).catch((failure: unknown) => {
-            if (isRefused(failure, 'code_expired')) ended();
+            if (failure instanceof Refusal && ENDED.includes(failure.code)) ended();
             throw failure;
           });
           endDraft('forgot');

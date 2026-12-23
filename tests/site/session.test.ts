@@ -278,6 +278,37 @@ test('nor when too many ask at once for the day', async () => {
   expect(location.pathname).toBe('/');
 });
 
+test('the day that comes with a sign-in is shown, unless another tab signed someone else in', async () => {
+  const site = await open('');
+  page.cookie = 'signed-in=1';
+  await site.enter(day(1));
+  expect(waiting).toEqual([]);
+  expect(theirs()).toBe(1);
+  page.cookie = 'signed-in=2';
+  const entering = site.enter(day(1));
+  await asked('/today').answer(day(2));
+  await entering;
+  expect(theirs()).toBe(2);
+});
+
+test('what proves an address is forgotten once someone signs in, or out', async () => {
+  const drafts = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    setItem: (name: string, value: string) => drafts.set(name, value),
+    removeItem: (name: string) => drafts.delete(name),
+  });
+  const site = await open('');
+  drafts.set('forgot', 'a pass');
+  page.cookie = 'signed-in=1';
+  await site.enter(day(1));
+  expect(drafts.size).toBe(0);
+  drafts.set('claim', 'a pass');
+  const out = site.signOut();
+  await asked('/sign-out').answer({});
+  await out;
+  expect(drafts.size).toBe(0);
+});
+
 test('what worked with its answer lost, and is then refused, lets someone in all the same', async () => {
   const site = await open('');
   let enterBy!: ReturnType<typeof site.useEntering>;

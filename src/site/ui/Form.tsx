@@ -161,13 +161,24 @@ export function Form({ action, done, send, children, ...looks }: FormProps) {
   );
 }
 
-/** What a new player says of themselves. */
-export function Account() {
+/** What a new player says of themselves, or `said` before. */
+export function Account({
+  said = {},
+}: {
+  said?: Partial<Record<'username' | 'first' | 'last', string>>;
+}) {
   return (
     <>
-      <Field label="Username" name="username" maxLength={16} autoComplete="username" autoFocus />
+      <Field
+        label="Username"
+        name="username"
+        defaultValue={said.username}
+        maxLength={16}
+        autoComplete="username"
+        autoFocus
+      />
       <Field label="Password" name="password" type="password" autoComplete="new-password" />
-      <Names />
+      <Names first={said.first} last={said.last} />
     </>
   );
 }
