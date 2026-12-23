@@ -156,8 +156,8 @@ test("a player's day reads and writes as many rows as are written here", async (
   expect({ opening, moves, finishing, coming, boards }).toEqual({
     opening: { read: 180, written: 0 },
     moves: { read: 299, written: 29 },
-    finishing: { read: 7721, written: 90 },
-    coming: { read: 6407, written: 7 },
-    boards: { read: 7877, written: 23 },
+    finishing: { read: 9233, written: 90 },
+    coming: { read: 7919, written: 7 },
+    boards: { read: 9170, written: 23 },
   });
 });

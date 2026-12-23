@@ -41,7 +41,10 @@ interface Which {
 }
 
 // The order the tables are read in is ours: what one station's costs mustn't grow with the rest.
-const EVERYONE = `FROM scores CROSS JOIN players player ON player.id=scores.player
+// So is the index of players, as SQLite would sooner read each of them whole.
+const SCORERS = `FROM scores
+  CROSS JOIN players player INDEXED BY players_board ON player.id=scores.player`;
+const EVERYONE = `${SCORERS}
   CROSS JOIN dsps ON dsps.id=player.dsp
   WHERE scores.period=?1 AND scores.game=?2 AND dsps.verified=1
     AND player.removed_at IS NULL`;
@@ -57,23 +60,24 @@ const AHEAD = `SELECT scores.game, count(*) AS ahead
   WHERE dsps.station=?2 AND dsps.verified=1 AND player.removed_at IS NULL
   GROUP BY scores.game`;
 
-/** What each player earned for the DSP they are at. `scores` has everything of theirs, so that is
- * what is left of it without what they moved away from. */
-const HERE = `SELECT player.dsp, scores.player, scores.points - coalesce((
+/** What each player earned for each DSP, in parts to add up. `scores` has everything of theirs, so
+ * what they moved away from is taken off the DSP they are at. Someone removed counts as one who
+ * moved does. */
+const EARNED = `SELECT player.dsp, scores.player, scores.points ${SCORERS}
+  WHERE scores.period=?1 AND scores.game=?2
+  UNION ALL SELECT dsp, player, points FROM moved WHERE period=?1 AND game=?2
+  UNION ALL SELECT player.dsp, moved.player, -moved.points
+  FROM moved CROSS JOIN players player ON player.id=moved.player
+  WHERE moved.period=?1 AND moved.game=?2`;
+/** The same for one DSP, each player's added up. */
+const EARNED_AT = `SELECT scores.player, scores.points - coalesce((
     SELECT sum(points) FROM moved
     WHERE moved.player=scores.player AND moved.period=?1 AND moved.game=?2
-  ), 0) AS points`;
-/** What each player earned for each DSP. Someone removed counts as one who moved does. */
-const EARNED = `${HERE}
-  FROM scores CROSS JOIN players player ON player.id=scores.player
-  WHERE scores.period=?1 AND scores.game=?2
-  UNION ALL SELECT dsp, player, points FROM moved WHERE period=?1 AND game=?2`;
-/** The same for one DSP. */
-const EARNED_AT = `${HERE}
+  ), 0) AS points
   FROM players player CROSS JOIN scores
     ON scores.player=player.id AND scores.period=?1 AND scores.game=?2
   WHERE player.dsp=?3
-  UNION ALL SELECT dsp, player, points FROM moved WHERE dsp=?3 AND period=?1 AND game=?2`;
+  UNION ALL SELECT player, points FROM moved WHERE dsp=?3 AND period=?1 AND game=?2`;
 
 const TEAMS = `
   WITH people AS (
