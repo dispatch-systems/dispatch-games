@@ -10,6 +10,7 @@ import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { Forgot } from './pages/Forgot.tsx';
+import { part } from './part.ts';
 import { Elsewhere, usePath } from './route.tsx';
 import { reload, useSession, whose } from './session.ts';
 import { Unreachable } from './ui/Unreachable.tsx';
@@ -21,16 +22,19 @@ const LATER = {
   poster: () => import('./pages/Poster.tsx'),
   claim: () => import('./pages/Claim.tsx'),
 };
-const Admin = lazy(() => import('./admin/Admin.tsx'));
-const Claim = lazy(LATER.claim);
+const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
+const Claim = lazy(() => part(LATER.claim));
+
+/** Loads one before it is opened. Where it can't, that is left for when it is. */
+const ahead = (load: () => Promise<unknown>) => void load().catch(() => undefined);
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
   '': Home,
   leaderboards: Boards,
-  players: lazy(LATER.players),
-  profile: lazy(LATER.profile),
-  poster: lazy(LATER.poster),
+  players: lazy(() => part(LATER.players)),
+  profile: lazy(() => part(LATER.profile)),
+  poster: lazy(() => part(LATER.poster)),
 };
 
 const gameAt = (first: string) => GAMES.find((game) => addressOf(game) === `/${first}`);
@@ -44,8 +48,8 @@ export function App() {
     if (!playing) return;
     // So that going to one shows it at once.
     const timer = setTimeout(() => {
-      for (const page of Object.values(LATER)) void page();
-      for (const { id } of GAMES) void loadScreens(id);
+      for (const page of Object.values(LATER)) ahead(page);
+      for (const { id } of GAMES) ahead(() => loadScreens(id));
     }, 2000);
     return () => clearTimeout(timer);
   }, [playing]);

@@ -1,0 +1,22 @@
+import { keep, recall } from './kept.ts';
+
+const isReachable = () =>
+  fetch('/', { method: 'HEAD', cache: 'no-store' }).then(
+    ({ ok }) => ok,
+    () => false,
+  );
+
+/** Loads a part of the site someone opens. A page open since before the site last changed asks for
+ * parts it no longer has, and Safari never asks twice for one that didn't come. Loaded again the
+ * page has them all. Without a connection there would be no page left, so then it says so. */
+export async function part<Part>(load: () => Promise<Part>): Promise<Part> {
+  try {
+    return await load();
+  } catch (failure) {
+    const isAgain = Date.now() - (recall<number>('reloaded') ?? 0) < 60_000;
+    if (isAgain || !(await isReachable())) throw failure;
+    keep('reloaded', Date.now());
+    location.reload();
+    return new Promise<never>(() => undefined);
+  }
+}
