@@ -77,9 +77,10 @@ ul {
   list-style: none;
 }
 
-/* The name of a DSP or of someone there can be one long word. */
+/* The name of a DSP or of someone there, or an email address, can be one long word. */
 h1,
 h2,
+p,
 .dsp-chip {
   overflow-wrap: anywhere;
 }
@@ -142,14 +143,45 @@ i {
   outline: 0;
 }
 
+/* The next page is on its way. */
+[data-going]::before {
+  content: '';
+  position: fixed;
+  z-index: 9;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: go 10s 0.4s cubic-bezier(0, 0.7, 0.3, 1) both;
+}
+
+@keyframes go {
+  from {
+    scale: 0 1;
+  }
+
+  to {
+    scale: 0.95 1;
+  }
+}
+
 /* Here colors say something, so they stay when a contrast theme of Windows takes the rest. */
 .play,
 .ring,
 .choice,
 .standings,
 .qr,
+.steps,
 .bar nav {
   forced-color-adjust: none;
+}
+
+/* And here it takes the color or the shadow that sets something apart. */
+@media (forced-colors: active) {
+  .btn,
+  .sheet {
+    border: 1px solid;
+  }
 }
 
 .btn {
@@ -174,7 +206,7 @@ i {
 }
 
 .btn.slim {
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 15px;
   font-size: 15px;
 }
@@ -195,8 +227,49 @@ i {
   opacity: 0.5;
 }
 
+/* What takes long enough to be noticed turns in place of the button's words. */
+button[aria-busy='true'] {
+  position: relative;
+  animation: unsaid 0s 0.4s forwards;
+}
+
+button[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  border: 3px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+  animation:
+    said 0s 0.4s forwards,
+    turn 0.8s linear infinite;
+}
+
+/* The ring is still the color of the words. */
+@keyframes unsaid {
+  to {
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@keyframes said {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
 .link {
-  min-height: 40px;
+  min-height: 44px;
   color: var(--accent);
   font-weight: 700;
   text-align: center;
@@ -459,6 +532,7 @@ i {
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
   }
 }

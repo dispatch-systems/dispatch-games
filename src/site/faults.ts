@@ -10,8 +10,8 @@ const FAULTS: Record<string, Fault> = {
   invalid_username: { field: 'username', text: 'Use 3 to 16 letters, numbers or _.' },
   bad_username: { field: 'username', text: 'Pick another username.' },
   no_player: { field: 'username', text: 'Nobody here has that username.' },
-  invalid_password: { field: 'password', text: 'Use 8 or more characters.' },
-  invalid_next: { field: 'next', text: 'Use 8 or more characters.' },
+  invalid_password: { field: 'password', text: 'Use 8 to 100 characters.' },
+  invalid_next: { field: 'next', text: 'Use 8 to 100 characters.' },
   wrong_password: { field: 'password', text: 'That password isn’t right.' },
   too_many_tries: { field: 'password', text: 'Too many tries. Wait 15 minutes.' },
   invalid_first: { field: 'first', text: 'Use letters only.' },
@@ -19,6 +19,7 @@ const FAULTS: Record<string, Fault> = {
   invalid_email: { field: 'email', text: 'Check the email address.' },
   no_email: { text: 'Codes can’t be sent right now.' },
   too_many_codes: { text: 'Wait a minute, then try again.' },
+  no_more_codes: { text: 'No more codes today.' },
   wrong_code: { field: 'digits', text: 'That code isn’t right.' },
   code_expired: { field: 'digits', text: 'That code has ended. Send another.' },
   invalid_code: { field: 'code', text: 'Use 2 to 16 letters or numbers.' },
@@ -30,6 +31,10 @@ const FAULTS: Record<string, Fault> = {
   too_many_claims: { text: 'This email already has 5 DSPs.' },
   too_many: { text: 'Too many tries. Wait a minute.' },
   owner: { text: 'Make someone else the owner first.' },
+  dsp_full: { text: 'This DSP is full.' },
+  gone: { text: 'They are no longer here.' },
+  changed: { text: 'That just changed. Try again.' },
+  not_admin: { text: 'Signed out.' },
 };
 
 /** What to say of a failure. */

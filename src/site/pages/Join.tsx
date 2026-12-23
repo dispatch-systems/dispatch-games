@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { Dsp, Player } from '../../api.ts';
-import { Refusal } from '../ask.ts';
+import { isRefused } from '../ask.ts';
 import { through, useAsked } from '../asked.ts';
+import { inviteAt } from '../early.ts';
 import { useEntering } from '../entering.ts';
-import { Elsewhere, go, Link } from '../route.tsx';
+import { Elsewhere, Link } from '../route.tsx';
 import { askAs, enter, reload, useSession } from '../session.ts';
 import { Account, Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
@@ -15,29 +16,38 @@ interface Invited {
   invite: string;
 }
 
-/** Where an invite leads: to a new account at its DSP, or to moving there with the old one. */
-export function Join(invited: Invited) {
+/** Where an invite leads: to a new account at its DSP, to signing in for someone `known`, or to
+ * moving there with the account they have. */
+export function Join({ known, ...invited }: Invited & { known: boolean }) {
   const session = useSession();
-  const [known, setKnown] = useState(false);
-  const { answer: dsp, failed, again } = useAsked<Dsp>(addressOf(invited), 60_000);
+  const page = `/${invited.code}/${invited.invite}`;
+  const {
+    answer: dsp,
+    failed,
+    again,
+  } = useAsked<Dsp & { id: number }>(inviteAt(invited.code, invited.invite), 60_000);
 
   if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
-  if (!dsp) return failed ? <Unreachable again={again} /> : null;
-  if (session.is === 'unknown') return session.failed && <Unreachable again={reload} />;
+  if (!dsp) return failed ? <Unreachable again={again} /> : <Solo />;
+  if (session.is === 'unknown') return session.failed ? <Unreachable again={reload} /> : <Solo />;
   if (session.is === 'nobody')
     return known ? (
-      <SignIn back={() => setKnown(false)} />
+      <SignIn at={dsp} back={page} />
     ) : (
-      <New dsp={dsp} invited={invited} known={() => setKnown(true)} />
+      <New dsp={dsp} invited={invited} known={`${page}/sign-in`} />
     );
   const me = session.is === 'player' ? session.today.me : session.me;
-  if (me.dsp.code === dsp.code && !me.removed) return <Elsewhere to="/" />;
+  // Its link still has the short code the DSP had before.
+  if (me.dsp.id === dsp.id && !me.removed)
+    return (
+      <Solo>
+        <Elsewhere to="/" />
+      </Solo>
+    );
   return <Move me={me} dsp={dsp} invited={invited} />;
 }
-const addressOf = ({ code, invite }: Invited) =>
-  `/dsps/${encodeURIComponent(code)}/${encodeURIComponent(invite)}`;
 
-function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: () => void }) {
+function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: string }) {
   const enterBy = useEntering();
   return (
     <Solo>
@@ -47,14 +57,17 @@ function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: () =>
         action="Join"
         send={({ username = '', password = '', ...names }) => {
           const by = { code: dsp.code, username, password };
-          return through(addressOf(invited), enterBy('/join', { ...invited, ...by, ...names }, by));
+          return through(
+            inviteAt(invited.code, invited.invite),
+            enterBy('/join', { ...invited, ...by, ...names }, by),
+          );
         }}
       >
         <Account />
       </Form>
-      <button type="button" className="link" onClick={known}>
+      <Link className="link" to={known}>
         I already have an account
-      </button>
+      </Link>
     </Solo>
   );
 }
@@ -70,17 +83,25 @@ function Move({ me, dsp, invited }: { me: Player; dsp: Dsp; invited: Invited }) 
         action="Move"
         send={async (said) => {
           try {
-            await through(addressOf(invited), askAs('/move', { ...invited, ...said }));
+            await through(
+              inviteAt(invited.code, invited.invite),
+              askAs('/move', { ...invited, ...said }),
+            );
           } catch (failure) {
-            if (failure instanceof Refusal && failure.code === 'username_taken') setRenames(true);
+            if (isRefused(failure, 'username_taken')) setRenames(true);
             throw failure;
           }
           await enter();
-          go('/', { instead: true });
         }}
       >
         {renames && (
-          <Field label="Username" name="username" defaultValue={me.username} maxLength={16} />
+          <Field
+            label="Username"
+            name="username"
+            defaultValue={me.username}
+            maxLength={16}
+            autoFocus
+          />
         )}
       </Form>
       {!me.removed && (

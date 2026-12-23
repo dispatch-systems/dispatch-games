@@ -1,6 +1,7 @@
 import { Pencil, Users, X, Check } from 'lucide-react';
 import { useState } from 'react';
 import type { AdminDsp, Mate, Overview } from '../../api.ts';
+import { amend } from '../answers.ts';
 import { ask } from '../ask.ts';
 import { showAs, useAsked } from '../asked.ts';
 import { many } from '../say.ts';
@@ -19,16 +20,18 @@ export interface Looked {
 export const waitingOf = ({ dsps }: Overview) =>
   dsps.filter(({ waiting, wanted }) => waiting || wanted);
 
+const withDsp =
+  (id: number, changes: Partial<AdminDsp>) =>
+  ({ dsps, ...rest }: Overview): Overview => ({
+    ...rest,
+    dsps: dsps.map((each) => (each.id === id ? { ...each, ...changes } : each)),
+  });
+
 export function Dsps({ all, again }: Looked) {
   const [open, setOpen] = useState<AdminDsp>();
   const answer = (dsp: AdminDsp, changes: Partial<AdminDsp>, what: string, sent: object) => {
-    void showAs(
-      '/admin',
-      ({ dsps, ...rest }: Overview) => ({
-        ...rest,
-        dsps: dsps.map((each) => (each.id === dsp.id ? { ...each, ...changes } : each)),
-      }),
-      () => ask(`/admin/dsps/${dsp.id}/${what}`, sent),
+    void showAs('/admin', withDsp(dsp.id, changes), () =>
+      ask(`/admin/dsps/${dsp.id}/${what}`, sent),
     );
   };
   const waiting = waitingOf(all);
@@ -140,6 +143,7 @@ function ManageDsp({
           action="Save"
           send={async (said) => {
             await ask(`/admin/dsps/${dsp.id}/code`, said);
+            amend('/admin', withDsp(dsp.id, { code: said.code!.trim().toUpperCase() }));
             again();
             close();
           }}
@@ -184,7 +188,8 @@ function ManageDsp({
 
 /** Everyone at a DSP, to change a username or let someone set a password. */
 function PlayersOf({ dsp, close }: { dsp: AdminDsp; close: () => void }) {
-  const { answer, failed, again } = useAsked<{ players: Mate[] }>(`/admin/dsps/${dsp.id}/players`);
+  const path = `/admin/dsps/${dsp.id}/players`;
+  const { answer, failed, again } = useAsked<{ players: Mate[] }>(path);
   const [doing, setDoing] = useState<{ mate: Mate; what: 'username' | 'reset' }>();
   if (doing?.what === 'reset')
     return <ResetLink id={doing.mate.id} username={doing.mate.username} close={close} />;
@@ -194,7 +199,14 @@ function PlayersOf({ dsp, close }: { dsp: AdminDsp; close: () => void }) {
         id={doing.mate.id}
         username={doing.mate.username}
         close={() => setDoing(undefined)}
-        done={again}
+        done={(username) => {
+          amend(path, ({ players }: { players: Mate[] }) => ({
+            players: players.map((each) =>
+              each.id === doing.mate.id ? { ...each, username } : each,
+            ),
+          }));
+          again();
+        }}
       />
     );
   return (

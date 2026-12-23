@@ -15,6 +15,12 @@
   gap: 12px;
 }
 
+/* Another is asked for, and that takes long enough to be noticed. */
+.boards .before {
+  opacity: 0.45;
+  transition: opacity 0.15s 0.4s;
+}
+
 @media (max-width: 720px) {
   .picks {
     margin: 18px 0;

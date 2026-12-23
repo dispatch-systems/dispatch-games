@@ -74,6 +74,22 @@ test('a DSP is claimed with an emailed code, and its people join by its link', a
   expect(late).toMatchObject({ status: 404, error: 'no_invite' });
 });
 
+test("a link goes on working after its DSP's short code changes, however it is typed", async () => {
+  const owner = new Browser();
+  const { code } = await claim(owner);
+  const { invite } = (await owner.today()).me.dsp;
+  await owner.post('/api/dsp', { code: 'NEWCODE', name: 'Northline', station: 'DNX4' });
+  const driver = new Browser();
+  const typed = invite!.toUpperCase();
+  expect(await driver.get(`/api/dsps/${code}/${typed}`)).toMatchObject({ code: 'NEWCODE' });
+  const joined = await driver.post('/api/join', { code, invite: typed, ...maria, username: 'new' });
+  // Whoever may not invite isn't told the link.
+  expect(joined).toMatchObject({
+    status: 200,
+    me: { role: 'player', dsp: { code: 'NEWCODE', invite: null } },
+  });
+});
+
 test('a username someone has gets one that is free and may be used', async () => {
   const { code, invite } = await makeDsp();
   const join = (username: string) =>
@@ -88,9 +104,9 @@ test('a username someone has gets one that is free and may be used', async () =>
     abc9999999999999: 'abc9999999910000',
   };
   for (const [username, free] of Object.entries(names)) {
-    expect(await join(username)).toEqual({ status: 200 });
+    expect((await join(username)).status).toBe(200);
     expect(await join(username)).toMatchObject({ error: 'username_taken', free });
-    expect(await join(free)).toEqual({ status: 200 });
+    expect((await join(free)).status).toBe(200);
   }
 });
 
@@ -111,7 +127,8 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
     other.post('/api/claim/check', { name, code, station: 'DNX4' });
   expect(await check(first.code)).toMatchObject({ status: 409, error: 'code_taken' });
   // An address of the site's own is nobody's.
-  expect(await check('profile')).toMatchObject({ status: 422, error: 'bad_code' });
+  for (const page of ['profile', 'invite'])
+    expect(await check(page)).toMatchObject({ status: 422, error: 'bad_code' });
   expect(await check('CRVO', '')).toMatchObject({ status: 422, error: 'invalid_name' });
   expect(await check('CRVO')).toEqual({ status: 200 });
   // The same address may go on to claim one that is free.
@@ -123,7 +140,7 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
       station: 'DNX4',
       ...maria,
     }),
-  ).toEqual({ status: 200 });
+  ).toMatchObject({ status: 200, me: { role: 'owner', dsp: { code: 'CRVO' } } });
   // Its pass worked once.
   expect(
     await other.post('/api/claim', {
@@ -172,6 +189,8 @@ test('an emailed code takes five tries and a quarter of an hour, and is sent onc
   expect(await browser.post('/api/email/check', { email, code })).toMatchObject({
     error: 'code_expired',
   });
+  // One that is used up is no reason to wait.
+  expect((await browser.post('/api/email', { email })).status).toBe(200);
 
   at('2030-01-10T20:01:01Z');
   await browser.post('/api/email', { email });
@@ -193,12 +212,10 @@ test('an emailed code takes five tries and a quarter of an hour, and is sent onc
   expect(spaced).toMatchObject({ status: 200, dsps: [] });
   // Whoever asks for it.
   const other = new Browser();
-  for (const minute of [20, 22]) {
-    at(`2030-01-10T20:${minute}:00Z`);
-    expect((await other.post('/api/email', { email })).status).toBe(200);
-  }
+  at('2030-01-10T20:20:00Z');
+  expect((await other.post('/api/email', { email })).status).toBe(200);
   at('2030-01-10T20:24:00Z');
-  expect(await other.post('/api/email', { email })).toMatchObject({ error: 'too_many_codes' });
+  expect(await other.post('/api/email', { email })).toMatchObject({ error: 'no_more_codes' });
   at('2030-01-11T20:24:00Z');
   expect((await other.post('/api/email', { email })).status).toBe(200);
 });
@@ -206,7 +223,8 @@ test('an emailed code takes five tries and a quarter of an hour, and is sent onc
 test('signing in takes the short code, username and password, and ten wrong ones make it wait', async () => {
   const { code } = await claim(new Browser());
   const browser = new Browser();
-  const said = { code: code.toLowerCase(), username: 'SPEEDY42', password: 'drivers24' };
+  // A phone's keyboard may leave a space after a word it finishes.
+  const said = { code: `${code.toLowerCase()} `, username: 'SPEEDY42 ', password: 'drivers24' };
   expect(await browser.post('/api/sign-in', { ...said, code: 'NOPE' })).toMatchObject({
     error: 'no_dsp',
   });
@@ -216,8 +234,12 @@ test('signing in takes the short code, username and password, and ten wrong ones
   expect(await browser.post('/api/sign-in', { ...said, password: 'wrong' })).toMatchObject({
     error: 'wrong_password',
   });
-  expect(await browser.post('/api/sign-in', said)).toEqual({ status: 200 });
-  expect((await browser.today()).me.username).toBe('speedy42');
+  const signedIn = await browser.post('/api/sign-in', said);
+  expect(signedIn.status).toBe(200);
+  // With their day, which they would ask for next.
+  const today = await browser.get('/api/today');
+  expect(today).toMatchObject({ me: { username: 'speedy42' } });
+  expect(signedIn).toEqual(today);
   await browser.post('/api/sign-out');
   expect(await browser.get('/api/today')).toMatchObject({ error: 'signed_out' });
 
@@ -231,7 +253,7 @@ test('signing in takes the short code, username and password, and ten wrong ones
     error: 'too_many_tries',
   });
   at('2030-01-10T20:16:00Z');
-  expect(await browser.post('/api/sign-in', said)).toEqual({ status: 200 });
+  expect((await browser.post('/api/sign-in', said)).status).toBe(200);
 });
 
 test('a page left open for one player does nothing for the next to sign in', async () => {
@@ -270,7 +292,7 @@ test('a password is reset by a link that works once, and signs the player out el
   expect(await phone.post(address, { password: 'short' })).toMatchObject({
     error: 'invalid_password',
   });
-  expect(await phone.post(address, { password: 'newdrivers' })).toEqual({ status: 200 });
+  expect((await phone.post(address, { password: 'newdrivers' })).status).toBe(200);
   expect((await phone.today()).me.username).toBe('boxedin');
   expect(await driver.get('/api/today')).toMatchObject({ error: 'signed_out' });
   expect(await phone.post(address, { password: 'newdrivers' })).toMatchObject({
@@ -328,10 +350,10 @@ test('an owner sets a new password by the address they claimed with', async () =
   const other = await claim(new Browser());
   expect(
     await browser.post('/api/email/reset', { pass, code: other.code, password: 'newdrivers' }),
-  ).toMatchObject({ status: 404 });
-  expect(await browser.post('/api/email/reset', { pass, code, password: 'newdrivers' })).toEqual({
-    status: 200,
-  });
+  ).toMatchObject({ status: 409 });
+  expect(
+    (await browser.post('/api/email/reset', { pass, code, password: 'newdrivers' })).status,
+  ).toBe(200);
   expect((await browser.today()).me.role).toBe('owner');
 });
 
@@ -504,9 +526,9 @@ test('someone removed may only move, and what they earned stays with the DSP the
 });
 
 test.each([
-  ['it is deleted', 'DELETE FROM dsps WHERE id=?', 'no_dsp'],
-  ['its invite is replaced', "UPDATE dsps SET invite='new' WHERE id=?", 'no_invite'],
-])('someone on their way to a DSP as %s is told so, and stays', async (_, happens, code) => {
+  ['it is deleted', 'DELETE FROM dsps WHERE id=?'],
+  ['its invite is replaced', "UPDATE dsps SET invite='new' WHERE id=?"],
+])('someone on their way to a DSP as %s is told so, and stays', async (_, happens) => {
   const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
   const player = await makePlayer(from.id);
   const { me } = await player.today();
@@ -516,7 +538,9 @@ test.each([
     return DB.batch(writes);
   };
   const db = { prepare: DB.prepare.bind(DB), batch } as unknown as D1Database;
-  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({ code });
+  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({
+    code: 'no_invite',
+  });
   expect((await player.today()).me.dsp.code).toBe(from.code);
 });
 
@@ -547,7 +571,10 @@ test('names that would be trouble are refused, and doubtful ones are let through
     expect(await rename(username)).toMatchObject({ status: 422, error: 'bad_username' });
   expect(await rename('fine_name', { first: '<b>' })).toMatchObject({ error: 'invalid_first' });
   expect((await rename('fine_name', { first: 'Zoë', last: "O'Neil-Smith" })).status).toBe(200);
-  expect(await count("reports WHERE kind='username' AND player=?", player.id)).toBe(0);
+  // Names people have, that hold or sound like what is refused.
+  for (const username of ['dickson7', 'j_cummings', 'Harshit', 'fagan_22', 'fukuda'])
+    expect((await rename(username)).status, username).toBe(200);
+  await DB.prepare('DELETE FROM reports WHERE player=?').bind(player.id).run();
   expect((await rename('glassc0ck')).status).toBe(200);
   expect(await count("reports WHERE kind='username' AND player=?", player.id)).toBe(1);
 

@@ -10,14 +10,14 @@ const TRIES = 5;
 const A_DAY = 5;
 /** The most sent in a day to everyone together. */
 const ALL_DAY = 1000;
-const SENT = 'SELECT coalesce(sum(sent), 0) AS today FROM codes';
+const SENT = 'SELECT coalesce(sum(sent), 0) FROM codes';
 /** How long a proven address may be used for. */
 const PROVEN = 60 * MINUTE;
 
 const sixDigits = () =>
   String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
 
-/** Emails a code to `address`, at most one a minute. */
+/** Emails a code to `address`: at most one a minute, unless the last was used up. */
 export async function sendCode(env: Env, address: string, now: number) {
   if (!env.MAIL_FROM) throw new Fault('no_email', 503);
   const day = dayAt(now);
@@ -27,14 +27,21 @@ export async function sendCode(env: Env, address: string, now: number) {
      SELECT ?1, ?2, ?3, ?4 WHERE (${SENT} WHERE day=?4)<${ALL_DAY}
      ON CONFLICT DO UPDATE SET code=excluded.code, tries=0, sent_at=excluded.sent_at,
        sent=iif(day=excluded.day, sent+1, 1), day=excluded.day
-     WHERE sent_at<=?3-${MINUTE} AND (day<>excluded.day OR sent<${A_DAY})`,
+     WHERE (sent_at<=?3-${MINUTE} OR tries>=${TRIES}) AND (day<>excluded.day OR sent<${A_DAY})`,
   )
     .bind(address, await digest(address + code), now, day)
     .run();
   if (!meta.changes) {
-    const sent = await env.DB.prepare(`${SENT} WHERE day=?`).bind(day).first<number>('today');
-    if (sent! >= ALL_DAY) console.error(`${ALL_DAY} codes were sent today, so no more are.`);
-    throw new Fault('too_many_codes', 429);
+    const row = await env.DB.prepare(
+      `SELECT (${SENT} WHERE day=?1) AS today,
+         (SELECT sent_at FROM codes WHERE email=?2 AND tries<${TRIES}) AS last`,
+    )
+      .bind(day, address)
+      .first<{ today: number; last: number | null }>();
+    if (row!.today >= ALL_DAY) console.error(`${ALL_DAY} codes were sent today, so no more are.`);
+    // One sent a moment ago is still there to be used.
+    const isThere = (row!.last ?? 0) > now - MINUTE;
+    throw new Fault(isThere ? 'too_many_codes' : 'no_more_codes', 429);
   }
   await env.EMAIL.send({
     from: { name: 'Dispatch Games', email: env.MAIL_FROM },

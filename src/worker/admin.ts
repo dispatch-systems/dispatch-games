@@ -47,10 +47,10 @@ async function ownerOf(db: D1Database, dsp: unknown): Promise<Player> {
   const row = await db
     .prepare('SELECT id, code, name, station, verified FROM dsps WHERE id=?')
     .bind(Number(dsp))
-    .first<Omit<Player['dsp'], 'verified'> & { verified: number }>();
+    .first<Omit<Player['dsp'], 'verified' | 'invite'> & { verified: number }>();
   if (!row) throw new Fault('no_dsp', 404);
   const nobody = { id: 0, username: '', first: '', last: '', removed: false } as const;
-  return { ...nobody, role: 'owner', dsp: { ...row, verified: !!row.verified } };
+  return { ...nobody, role: 'owner', dsp: { ...row, verified: !!row.verified, invite: null } };
 }
 
 /** The DSP a player is at, as `ownerOf` has it. */
@@ -59,7 +59,7 @@ async function ownerOver(db: D1Database, player: unknown) {
     .prepare('SELECT dsp FROM players WHERE id=?')
     .bind(Number(player))
     .first<{ dsp: number }>();
-  if (!row) throw new Fault('no_player', 404);
+  if (!row) throw new Fault('gone', 404);
   return ownerOf(db, row.dsp);
 }
 

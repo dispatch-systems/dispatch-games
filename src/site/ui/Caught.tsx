@@ -7,6 +7,14 @@ export class Caught extends Component<{ children: ReactNode }, { broke: boolean 
   static getDerivedStateFromError() {
     return { broke: true };
   }
+  /** The page that Back leads to may be as it was. */
+  mend = () => this.setState({ broke: false });
+  override componentDidMount() {
+    addEventListener('popstate', this.mend);
+  }
+  override componentWillUnmount() {
+    removeEventListener('popstate', this.mend);
+  }
   override render() {
     if (!this.state.broke) return this.props.children;
     return (

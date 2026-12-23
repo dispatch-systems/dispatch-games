@@ -12,14 +12,15 @@ import {
   watchAnswers,
   type Change,
 } from './answers.ts';
-import { ask, Refusal } from './ask.ts';
+import { Refusal } from './ask.ts';
+import { askLinked } from './early.ts';
 import { askAs } from './session.ts';
 
 /** Asks the API for what is at `path`, for every page that shows it. */
 async function read(path: string) {
   const isWaited = asking(path);
   try {
-    const answer = await (isOwn(path) ? askAs(path) : ask(path));
+    const answer = await (isOwn(path) ? askAs(path) : askLinked(path));
     if (isWaited()) tell(path, answer);
   } catch (failure) {
     if (isWaited()) tellFailed(path, failure instanceof Refusal ? failure.code : 'unreachable');

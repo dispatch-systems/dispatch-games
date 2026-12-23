@@ -1,6 +1,6 @@
 import type { Dsp, Mate, Player, Players } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { coded, doubt, named, sure } from './accounts.ts';
+import { coded, doubt, INVITE, named, sure } from './accounts.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { digest, short } from './tokens.ts';
@@ -40,7 +40,7 @@ async function managed(db: D1Database, player: Player, id: unknown) {
     .prepare('SELECT id, role FROM players WHERE id=? AND dsp=? AND removed_at IS NULL')
     .bind(Number(id), player.dsp.id)
     .first<{ id: number; role: Player['role'] }>();
-  if (!row) throw new Fault('no_player', 404);
+  if (!row) throw new Fault('gone', 404);
   if (row.id === player.id || (player.role === 'manager' && row.role !== 'player'))
     throw new Fault('forbidden', 403);
   return row;
@@ -133,7 +133,7 @@ export async function resetLink(db: D1Database, player: Player, id: unknown, now
 /** Ends the DSP's invite link and makes another. */
 export async function replaceInvite(db: D1Database, player: Player) {
   only(player, 'owner', 'manager');
-  const invite = short(6);
+  const invite = short(INVITE);
   await db.prepare('UPDATE dsps SET invite=? WHERE id=?').bind(invite, player.dsp.id).run();
   return { invite };
 }

@@ -20,13 +20,14 @@ export async function fillLists() {
 let made = 0;
 export async function makeDsp({ verified = false, station = 'DNX4' } = {}) {
   const code = `D${++made}`;
+  const invite = `d${made}`;
   const { meta } = await DB.prepare(
     `INSERT INTO dsps (code, name, station, verified, invite, created_at)
-     VALUES (?1, ?1, ?2, ?3, ?1, 0)`,
+     VALUES (?1, ?1, ?2, ?3, ?4, 0)`,
   )
-    .bind(code, station, Number(verified))
+    .bind(code, station, Number(verified), invite)
     .run();
-  return { id: meta.last_row_id, code, invite: code };
+  return { id: meta.last_row_id, code, invite };
 }
 
 /** What was emailed, the last of it first. */
@@ -110,8 +111,8 @@ export async function makePlayer(
     .run();
   const browser = new Browser();
   browser.id = meta.last_row_id;
-  const [cookie] = await signIn(DB, { id: browser.id, password: '' }, Date.now());
-  browser.cookie = cookie!.split(';')[0]!;
+  const { cookies } = await signIn(DB, { id: browser.id, password: '' }, Date.now());
+  browser.cookie = cookies[0]!.split(';')[0]!;
   return browser;
 }
 

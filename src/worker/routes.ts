@@ -60,12 +60,17 @@ const playing = (answer: PlayerAnswer, reads?: Reads) =>
     return answer(asked);
   }, reads);
 
-/** Signs in whoever `answer` names. */
+/** Signs in whoever `answer` names, and gives them their day, which they would ask for next. */
 const signing =
   (answer: (asked: Asked) => Promise<Known>): Answer =>
   async (asked) => {
+    const { db, now } = asked;
     const known = await answer(asked);
-    return json({}, { cookies: await signIn(asked.db, known, asked.now) });
+    const reads = (who: Who) => todayReads(db, who, now);
+    const { player, read, cookies } = await signIn(db, known, now, reads);
+    // They are signed in whatever comes of it, and then ask for it themselves.
+    const day = player.removed ? {} : await today(db, player, now, read).catch(() => ({}));
+    return json(day, { cookies });
   };
 
 /** Answers the platform owner alone. */
@@ -113,8 +118,8 @@ const ROUTES = {
     return { code, name, station };
   },
   'GET /api/dsps/:code/:invite': async ({ db, params }) => {
-    const { code, name, station } = await accounts.invitedTo(db, params.code, params.invite);
-    return { code, name, station };
+    const { id, code, name, station } = await accounts.invitedTo(db, params.invite);
+    return { id, code, name, station };
   },
   'POST /api/email': async ({ env, request, sent, now }) => {
     const address = names.email(sent);
@@ -124,7 +129,7 @@ const ROUTES = {
   },
   'POST /api/email/check': async ({ db, sent, now }) => {
     const address = names.email(sent);
-    const pass = await checkCode(db, address, String(sent.code).replace(/\s/g, ''), now);
+    const pass = await checkCode(db, address, String(sent.code).replace(/\D/g, ''), now);
     return { pass, dsps: await accounts.claimedBy(db, address) };
   },
   'POST /api/email/reset': signing(({ db, sent, now }) => accounts.resetByEmail(db, sent, now)),
@@ -145,7 +150,8 @@ const ROUTES = {
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
     const known = await accounts.changePassword(db, player, sent, now);
-    return json({}, { cookies: await signIn(db, known, now) });
+    const { cookies } = await signIn(db, known, now);
+    return json({}, { cookies });
   }),
   'POST /api/me/delete': signed(async ({ db, player, sent, now }) => {
     await accounts.leave(db, player, sent, now);

@@ -57,7 +57,7 @@ test('one address sends a few codes a minute, and all of them so many a day', as
     [1, 2, 3].map((i) => new Browser().post('/api/email', { email: `late${i}@dsp.test` })),
   );
   expect(late.filter(({ status }) => status === 429)).toEqual(
-    Array(2).fill({ status: 429, error: 'too_many_codes' }),
+    Array(2).fill({ status: 429, error: 'no_more_codes' }),
   );
   expect(mail).toHaveLength(sent + 1);
   expect(log).toHaveBeenCalledTimes(2);
@@ -131,10 +131,10 @@ test('a phone in use stays signed in beside a browser that forgets each day', as
 test("a player's browsers count together, and with nobody else's", async () => {
   const { id } = await makeDsp();
   const [one, other] = [await makePlayer(id), await makePlayer(id)];
-  const [again] = await signIn(DB, { id: one.id, password: '' }, Date.now());
+  const { cookies } = await signIn(DB, { id: one.id, password: '' }, Date.now());
   const holder = (cookie: string) =>
     holderOf(new Request('https://games.test', { headers: { cookie } }));
-  expect(holder(again!.split(';')[0]!)).toBe(holder(one.cookie));
+  expect(holder(cookies[0]!.split(';')[0]!)).toBe(holder(one.cookie));
   expect(holder(other.cookie)).not.toBe(holder(one.cookie));
   // Nobody counts as someone else by saying they are.
   one.cookie = one.cookie.replace(holder(one.cookie), holder(other.cookie));
@@ -163,7 +163,7 @@ test('a DSP has five hundred players, and as many again removed from it', async 
     .run();
   expect(await join('Many8')).toMatchObject({ error: 'username_taken', free: 'Many501' });
   const late = new Browser();
-  expect(await join('late', late)).toEqual({ status: 200 });
+  expect((await join('late', late)).status).toBe(200);
 
   await add(499, 1);
   await DB.prepare("UPDATE players SET removed_at=1 WHERE dsp=? AND username='late'")

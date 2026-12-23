@@ -1,8 +1,8 @@
 import { Crown, KeyRound, Pencil, Shield, UserX } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Mate, Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
-import { Refusal } from '../../ask.ts';
+import { isRefused, Refusal } from '../../ask.ts';
 import { changeAt, showAs } from '../../asked.ts';
 import { askAs, change, reload, useToday } from '../../session.ts';
 import { Field, Form } from '../../ui/Form.tsx';
@@ -14,6 +14,7 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
   const { me } = useToday();
   const [doing, setDoing] = useState<'reset' | 'username' | 'owner' | 'remove'>();
   const [link, setLink] = useState('');
+  const [unmade, setUnmade] = useState(false);
   const { id, username } = mate;
   const ask = (what: string, sent: object = {}) =>
     changeAt('/players', askAs(`/players/${id}/${what}`, sent));
@@ -21,8 +22,6 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
     const { token } = (await ask('reset')) as { token: string };
     setLink(`${location.origin}/r/${token}`);
   };
-  // Asked for once, however often it is tapped: each link ends the one before.
-  const asked = useRef<Promise<void>>(undefined);
 
   /** Shows someone as they now are, or without them. */
   const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
@@ -36,16 +35,16 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
     close();
   };
 
-  if (link)
-    return (
-      <Sheet title={`Reset ${username}`} close={close}>
-        <Share link={link} />
-      </Sheet>
-    );
   if (doing === 'reset')
     return (
       <Sheet title={`Reset ${username}`} close={close}>
-        <Form action="Try again" send={reset} />
+        {link ? (
+          <Share link={link} />
+        ) : unmade ? (
+          <Form action="Try again" send={reset} />
+        ) : (
+          <div className="share" />
+        )}
       </Sheet>
     );
   if (doing === 'username')
@@ -96,7 +95,7 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
           send={async () => {
             await ask('remove').catch((failure: unknown) => {
               // They are gone already, as when the first answer was lost.
-              if (!(failure instanceof Refusal && failure.code === 'no_player')) throw failure;
+              if (!isRefused(failure, 'gone')) throw failure;
             });
             show(null);
           }}
@@ -110,7 +109,10 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
       <div className="menu">
         <button
           type="button"
-          onClick={() => void (asked.current ??= reset().catch(() => setDoing('reset')))}
+          onClick={() => {
+            setDoing('reset');
+            reset().catch(() => setUnmade(true));
+          }}
         >
           <KeyRound size={20} />
           Reset password
