@@ -59,8 +59,8 @@ test('a station has its own, and nobody outside a DSP sees it before it is verif
   await near.players[0]!.post(`/api/players/${near.players[1]!.id}/remove`);
   at('2030-01-10T20:02:00Z');
   expect(points(await board(me!, 'station/wordy/today'))).toEqual([80, 60, 40]);
-  for (const address of ['dsp/chess/today', 'dsp/wordy/week', 'mine/wordy/today'])
-    expect((await board(me!, address)).status).toBe(404);
+  const none = ['dsp/chess/today', 'dsp/wordy/week', 'all/wordy/constructor', 'mine/wordy/today'];
+  for (const address of none) expect((await board(me!, address)).status).toBe(404);
 });
 
 test('a board is made again once a minute, and shows whoever looks as they are now', async () => {

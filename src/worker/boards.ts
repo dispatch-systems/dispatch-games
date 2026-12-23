@@ -262,7 +262,7 @@ async function teams(db: D1Database, { dsp }: Player, period: string, game: stri
 
 const periodOf = (name: string, now: number) => {
   const [day, month, all] = periodsOf(dayAt(now));
-  return { today: day, month, all }[name];
+  return { __proto__: null, today: day, month, all }[name];
 };
 
 export function boardReads(
