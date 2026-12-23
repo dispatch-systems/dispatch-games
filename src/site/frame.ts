@@ -46,9 +46,22 @@ export function tellAt(playing: boolean) {
   if (dashboard) say({ at: location.pathname, playing }, dashboard);
 }
 
+/** Tells the dashboard of a step to another page, or `back` to one, before that is up. The
+ * browser's history is the dashboard's to keep, as steps in a frame's own lead nowhere once the
+ * dashboard has loaded again. */
+export function tellStep(to: string, back = false) {
+  if (dashboard) say({ to, back }, dashboard);
+}
+/** Shows the page the browser's Back or Forward led the dashboard to. */
+let show: (to: string) => void = () => undefined;
+export const whenSent = (then: typeof show) => {
+  show = then;
+};
+
 if (isFramed)
   addEventListener('message', ({ source, origin, data }: MessageEvent) => {
-    const said = data as (Partial<Said> & { dispatchGames?: 1; theme?: string }) | null;
+    const said = data as
+      (Partial<Said> & { dispatchGames?: 1; theme?: string; go?: string }) | null;
     if (source !== parent || said?.dispatchGames !== 1 || !isDashboard(origin)) return;
     dashboard = origin;
     if (said.theme === 'light' || said.theme === 'dark') {
@@ -58,4 +71,5 @@ if (isFramed)
     }
     if (said.who !== undefined) waiting.who?.(said.who);
     if (said.ticket !== undefined) waiting.ticket?.(said.ticket);
+    if (said.go !== undefined) show(said.go);
   });
