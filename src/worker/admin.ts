@@ -129,30 +129,42 @@ const noted = (db: D1Database, action: string, subject: string, now: number) => 
   db.prepare('DELETE FROM boards'),
 ];
 
+/** What a DSP was called, or asked to be, where the platform owner read it. Its owner may have
+ * changed that since, and an answer is to what was read alone. */
+function called({ seen }: Sent) {
+  const { code, name, station } = (seen ?? {}) as Partial<Dsp>;
+  return [code, name, station].map(String);
+}
+
 /** Puts a DSP on the boards other DSPs see, or keeps it off them. */
-export async function verify(db: D1Database, id: unknown, { verified }: Sent, now: number) {
+export async function verify(db: D1Database, id: unknown, sent: Sent, now: number) {
+  const verified = sent.verified === true;
   const { dsp } = await ownerOf(db, id);
-  await db.batch([
-    db
-      .prepare('UPDATE dsps SET verified=?, declined_at=?, wanted=NULL WHERE id=?')
-      .bind(Number(verified === true), verified === true ? null : now, dsp.id),
-    ...noted(db, verified === true ? 'verify' : 'unverify', dsp.code, now),
-  ]);
+  const { meta } = await db
+    .prepare(
+      `UPDATE dsps SET verified=?, declined_at=?, wanted=NULL
+       WHERE id=? AND (code, name, station)=(?, ?, ?)`,
+    )
+    .bind(Number(verified), verified ? null : now, dsp.id, ...called(sent))
+    .run();
+  if (!meta.changes) throw new Fault('changed', 409);
+  await db.batch(noted(db, verified ? 'verify' : 'unverify', dsp.code, now));
 }
 
 /** Lets a verified DSP be called what it asked to be, or not. */
-export async function answerWanted(db: D1Database, id: unknown, { approved }: Sent, now: number) {
+export async function answerWanted(db: D1Database, id: unknown, sent: Sent, now: number) {
+  const approved = sent.approved === true;
   const { dsp } = await ownerOf(db, id);
-  const change =
-    approved === true
-      ? `code=wanted->>'code', name=wanted->>'name', station=wanted->>'station', wanted=NULL`
-      : 'wanted=NULL';
-  await coded(
-    db.batch([
-      db.prepare(`UPDATE dsps SET ${change} WHERE id=? AND wanted IS NOT NULL`).bind(dsp.id),
-      ...noted(db, approved === true ? 'approve' : 'refuse', dsp.code, now),
-    ]),
+  const wanted = `wanted->>'code', wanted->>'name', wanted->>'station'`;
+  const change = approved ? `(code, name, station, wanted)=(${wanted}, NULL)` : 'wanted=NULL';
+  const { meta } = await coded(
+    db
+      .prepare(`UPDATE dsps SET ${change} WHERE id=? AND (${wanted})=(?, ?, ?)`)
+      .bind(dsp.id, ...called(sent))
+      .run(),
   );
+  if (!meta.changes) throw new Fault('changed', 409);
+  await db.batch(noted(db, approved ? 'approve' : 'refuse', dsp.code, now));
 }
 
 /** Gives a DSP another short code, as when its own is someone else's. */

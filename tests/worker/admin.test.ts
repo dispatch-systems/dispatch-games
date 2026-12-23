@@ -65,8 +65,10 @@ test('a DSP with three players is put up to be verified, and is on the boards on
   expect((await waiting()).sort()).toEqual([enough.id, other.id].sort());
 
   expect(await points(player, 'all/wordy/all')).toEqual([]);
-  const answer = (id: number, verified: boolean) =>
-    browser.post(`/api/admin/dsps/${id}/verified`, { verified });
+  const answer = async (id: number, verified: boolean) => {
+    const seen = (await overview(browser)).dsps.find((dsp) => dsp.id === id);
+    return browser.post(`/api/admin/dsps/${id}/verified`, { verified, seen });
+  };
   await answer(enough.id, true);
   await answer(other.id, false);
   expect(await waiting()).toEqual([]);
@@ -89,8 +91,11 @@ test('a new name waits for an answer, and a short code can be given to someone e
   await ask('ASK1');
   const listed = async () => (await overview(browser)).dsps.find(({ id }) => id === known.id)!;
   expect((await listed()).wanted).toEqual({ code: 'ASK1', name: 'Northline', station: 'DKL2' });
-  const answer = (approved: boolean) =>
-    browser.post(`/api/admin/dsps/${known.id}/wanted`, { approved });
+  const answer = async (approved: boolean) =>
+    browser.post(`/api/admin/dsps/${known.id}/wanted`, {
+      approved,
+      seen: (await listed()).wanted,
+    });
   await answer(false);
   expect(await listed()).toMatchObject({ code: known.code, wanted: null });
   await ask('ASK2');
@@ -106,6 +111,34 @@ test('a new name waits for an answer, and a short code can be given to someone e
   expect(await browser.post(`/api/admin/dsps/${known.id}/code`, { code: 'WAS1' })).toMatchObject({
     status: 409,
     error: 'code_taken',
+  });
+});
+
+test('a DSP is let be only what the platform owner saw it to be', async () => {
+  const { id, code, players } = await dspWith(3);
+  const [owner] = players as [Browser];
+  const { browser } = await platformOwner();
+  const ask = (name: string) => owner.post('/api/dsp', { code, name, station: 'DNX4' });
+  const listed = async () => (await overview(browser)).dsps.find((dsp) => dsp.id === id)!;
+  const changed = { status: 409, error: 'changed' };
+
+  const seen = await listed();
+  await ask('Somebody Else');
+  const verify = (as: object) =>
+    browser.post(`/api/admin/dsps/${id}/verified`, { verified: true, seen: as });
+  expect(await verify(seen)).toMatchObject(changed);
+  expect(await listed()).toMatchObject({ name: 'Somebody Else', verified: false });
+  expect(await verify(await listed())).toEqual({ status: 200 });
+
+  await ask('Northline');
+  const { wanted } = await listed();
+  await ask('Somebody Else Again');
+  const approve = (as: object | null) =>
+    browser.post(`/api/admin/dsps/${id}/wanted`, { approved: true, seen: as });
+  expect(await approve(wanted)).toMatchObject(changed);
+  expect(await listed()).toMatchObject({
+    name: 'Somebody Else',
+    wanted: { name: 'Somebody Else Again' },
   });
 });
 
