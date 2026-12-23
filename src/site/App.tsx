@@ -4,7 +4,7 @@ import { Play } from './play/Play.tsx';
 import { loadScreens } from './play/screens.ts';
 import { Boards } from './pages/Boards.tsx';
 import { Front } from './pages/Front.tsx';
-import { Home } from './pages/Home.tsx';
+import { Home, nextOf } from './pages/Home.tsx';
 import { Join } from './pages/Join.tsx';
 import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
@@ -44,6 +44,10 @@ export function App() {
   const session = useSession();
   const [first = '', second] = usePath();
   const playing = session.is === 'player';
+  const next = playing ? nextOf(session.today)?.id : undefined;
+  useEffect(() => {
+    if (next) ahead(() => loadScreens(next));
+  }, [next]);
   useEffect(() => {
     if (!playing) return;
     // So that going to one shows it at once.
