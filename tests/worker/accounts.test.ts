@@ -547,11 +547,12 @@ test('each night ends what nobody came back for', async () => {
   // More than are ended at once.
   const idle: number[] = [];
   for (let i = 0; i < 12; i++) idle.push((await makeDsp()).id);
-  // Nobody has played there yet, but someone joined this week.
-  const { id: joined } = await makePlayer(late.id);
-  await DB.prepare('UPDATE players SET created_at=? WHERE id=?')
-    .bind(Date.parse('2030-04-05T20:00:00Z'), joined)
-    .run();
+  // Nobody has played there yet, but someone moved there this week.
+  const mover = await makePlayer(known.id);
+  at('2030-04-05T20:00:00Z');
+  expect(await mover.post('/api/move', { code: late.code, invite: late.invite })).toEqual({
+    status: 200,
+  });
   const gone = await makePlayer(known.id);
   await DB.prepare('UPDATE players SET removed_at=? WHERE id=?')
     .bind(Date.parse('2030-01-10T00:00:00Z'), gone.id)
