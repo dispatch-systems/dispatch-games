@@ -7,8 +7,7 @@ const SITE = '.cloudflare/output/v1/workers/default/assets';
 const MOST = 90;
 
 const page = readFileSync(`${SITE}/index.html`, 'utf8');
-const names = page.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g);
-const named = [...new Set([...names].map((match) => match[1]!))];
+const named = [...page.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map((match) => match[1]!);
 if (!named.some((path) => path.endsWith('.js'))) throw new Error('The page names no script.');
 
 let total = 0;

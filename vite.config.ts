@@ -1,8 +1,8 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { earlyScript } from './tooling/early.ts';
 import { headersFile } from './tooling/headers.ts';
+import { pageScripts } from './tooling/scripts.ts';
 import { version } from './tooling/version.ts';
 import { shortWords } from './tooling/words.ts';
 
@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     cloudflare(),
     shortWords(),
-    earlyScript(),
+    pageScripts(),
     headersFile({ test: mode === 'dev', embeddedBy: process.env.EMBEDDED_BY }),
   ],
 }));
