@@ -2,7 +2,7 @@ import type { Sent } from '../games/daily.ts';
 import { GAMES } from '../games/index.ts';
 import { DAILY } from '../games/servers.ts';
 import { coded, INVITE } from './accounts.ts';
-import { standingOf } from './boards.ts';
+import { standingOf, standingReads } from './boards.ts';
 import { dayAt } from './clock.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
@@ -139,14 +139,15 @@ export function asTold(db: D1Database, id: string, members: string[], owners: st
     WHERE member.dsp=?1 AND member.owner=1 AND player.dsp=${HERE} AND player.removed_at IS NULL
     ORDER BY player.role='owner' DESC, member.arrived_at, player.id LIMIT 1)`;
   return [
-    // An address lets whoever has it set a password, so two at a DSP never have the same one.
+    // An address lets whoever has it set a password, so an owner has no other than Dispatch's, and
+    // two at a DSP never have the same one.
     db
       .prepare(
         `UPDATE players SET first_name=member.first, last_name=member.last,
-           email=iif(EXISTS (
+           email=CASE WHEN member.owner=0 THEN players.email WHEN EXISTS (
              SELECT 1 FROM players other WHERE other.email=member.email
                AND other.dsp=players.dsp AND other.id<>players.id
-           ), players.email, coalesce(member.email, players.email))
+           ) THEN NULL ELSE member.email END
          FROM dispatch_members member
          WHERE member.dsp=?1 AND member.player=players.id AND ${THEIRS}`,
       )
@@ -193,8 +194,15 @@ function mateSaid(sent: unknown): Mate {
 }
 
 /** Writes what differs from the members `kept` of a DSP, where these are all there are. Whoever is no
- * longer among them is taken off the DSP and signed out. */
-function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[], now: number) {
+ * longer among them is taken off the DSP and signed out. One whose link `isNew` may have changed who
+ * is what there since, so everyone is what Dispatch says again. */
+function tellMembers(
+  db: D1Database,
+  id: string,
+  said: Mate[],
+  { kept, isNew }: { kept: KeptMate[]; isNew: boolean },
+  now: number,
+) {
   const before = new Map(kept.map((mate) => [mate.member, mate]));
   const still = new Set(said.map(({ member }) => member));
   const all = (which: Mate[]) => which.map(({ member }) => member);
@@ -202,10 +210,12 @@ function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[],
   const back = said.filter(({ member }) => !before.get(member)?.here);
   const changed = said.filter((mate) => {
     const was = before.get(mate.member);
-    return SAID.some((each) => was?.[each] !== mate[each]) || back.includes(mate);
+    return isNew || !was?.here || SAID.some((each) => was[each] !== mate[each]);
   });
   if (!changed.length && !left.length) return [];
-  const made = changed.filter(({ member, owner }) => owner && !before.get(member)?.owner);
+  const made = changed.filter(
+    ({ member, owner }) => owner && (isNew || !before.get(member)?.owner),
+  );
   const unmade = changed.filter(({ member, owner }) => !owner && before.get(member)?.owner);
 
   const each = (write: string, members: string[]) => db.prepare(write).bind(id, list(members));
@@ -237,6 +247,12 @@ function tellMembers(db: D1Database, id: string, said: Mate[], kept: KeptMate[],
   ];
 }
 
+/** Fails the batch it is in, by what `is_on` may be, where Dispatch has said something since `at`. */
+const unlessSince = (db: D1Database, id: string, at: number) =>
+  db.prepare('UPDATE dispatch_dsps SET is_on=2 WHERE id=? AND said_at<>?').bind(id, at);
+const isSince = (failure: unknown) =>
+  failure instanceof Error && failure.message.includes('CHECK constraint failed');
+
 /** Takes in how a DSP on Dispatch now is, and says what came of it. */
 export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ state: State }> {
   const { dsp, on, members, gone, at } = sent as Sent & { dsp?: Sent; at: number };
@@ -247,7 +263,8 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
   const code = names.codeSaid(dsp.code);
   const said = [code, names.dspShown(dsp.name, code), names.stationShown(dsp.station)];
   const mates = members.map(mateSaid);
-  const [written, kept] = await db.batch([
+  const [before, written, kept] = await db.batch([
+    db.prepare('SELECT is_on FROM dispatch_dsps WHERE id=?').bind(id),
     db
       .prepare(
         `INSERT INTO dispatch_dsps (id, is_on, code, name, station, home, said_at)
@@ -265,8 +282,13 @@ export async function sync(db: D1Database, sent: Sent, now: number): Promise<{ s
   const state = await settle(db, id, now);
   // Something it said later was here first. While Games is off everyone stays as they are.
   if (!written!.meta.changes || on !== true) return { state };
-  const writes = tellMembers(db, id, mates, kept!.results as unknown as KeptMate[], now);
-  if (writes.length) await db.batch(writes);
+  const [was] = before!.results as { is_on: 0 | 1 }[];
+  const last = { kept: kept!.results as unknown as KeptMate[], isNew: !was?.is_on };
+  const writes = tellMembers(db, id, mates, last, now);
+  if (writes.length)
+    await db.batch([unlessSince(db, id, at), ...writes]).catch((failure: unknown) => {
+      if (!isSince(failure)) throw failure;
+    });
   return { state };
 }
 
@@ -331,16 +353,20 @@ const DAILIES = GAMES.filter(({ id }) => Object.hasOwn(DAILY, id)).map(({ id, na
 export async function progress(db: D1Database, { dsp, member }: Sent, now: number) {
   const day = dayAt(now);
   const who = [text(dsp), text(member)];
-  const [linked, plays, hidden] = await db.batch([
+  const [linked, plays, hidden, teams] = await db.batch([
     db.prepare('SELECT dsp FROM dispatch_dsps WHERE id=? AND is_on=1').bind(who[0]),
     db
       .prepare(
+        // One who has moved to another DSP since, or was removed, has none at this one.
         `SELECT game, play, points FROM plays WHERE day=?3 AND player=(
-           SELECT player FROM dispatch_members WHERE dsp=?1 AND member=?2 AND here=1
+           SELECT player.id FROM dispatch_members member JOIN players player ON player.id=member.player
+           WHERE member.dsp=?1 AND member.member=?2 AND member.here=1
+             AND player.dsp=${HERE} AND player.removed_at IS NULL
          )`,
       )
       .bind(...who, day),
     db.prepare('SELECT game FROM hidden'),
+    standingReads(db, day),
   ]);
   const here = (linked!.results[0] as { dsp: number | null } | undefined)?.dsp;
   if (!here) throw new Fault('no_dsp', 404);
@@ -353,5 +379,5 @@ export async function progress(db: D1Database, { dsp, member }: Sent, now: numbe
       progress: found ? progressOf(game.id, JSON.parse(found.play), found.points) : 0,
     };
   });
-  return { games, ...(await standingOf(db, here, day, now)) };
+  return { games, ...(await standingOf(db, here, day, now, teams!)) };
 }

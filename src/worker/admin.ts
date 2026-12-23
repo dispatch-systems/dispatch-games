@@ -1,6 +1,6 @@
 import type { AdminDsp, Dsp, Overview, Player, Report, Unlinked } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
-import { DAILY } from '../games/servers.ts';
+import { ANYTIME, DAILY, isGame } from '../games/servers.ts';
 import { checkShortCode, coded } from './accounts.ts';
 import { dayAt } from './clock.ts';
 import * as dispatch from './dispatch.ts';
@@ -11,27 +11,32 @@ import { cookie, held } from './session.ts';
 import { OVERALL } from './team.ts';
 import { digest, token } from './tokens.ts';
 
-/** How long the platform owner stays signed in. */
-const LASTS = 12 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+/** How long the platform owner stays signed in, by a link and from Dispatch, which signs them in
+ * again whenever they come. */
+const LASTS = { link: 12 * HOUR, dispatch: HOUR };
 /** How many players a DSP has before it is put up to be verified. */
 const ENOUGH = 3;
 const COOKIE = '__Host-admin';
 
+/** Ends the browser's own copy. */
+export const NO_COOKIE = cookie(COOKIE, '', 0);
+
 /** The cookie that keeps the platform owner signed in, and what writes it down, if the statement
  * before that in its batch changed something. */
-export async function sessionFor(db: D1Database, now: number) {
+export async function sessionFor(db: D1Database, by: keyof typeof LASTS, now: number) {
   const value = token();
   const write = db
     .prepare(
       "INSERT INTO admins (token, kind, expires_at) SELECT ?, 'session', ? WHERE changes()=1",
     )
-    .bind(await digest(value), now + LASTS);
-  return { cookie: cookie(COOKIE, value, LASTS / 1000), write };
+    .bind(await digest(value), now + LASTS[by]);
+  return { cookie: cookie(COOKIE, value, LASTS[by] / 1000), write };
 }
 
 /** Signs the platform owner in by a link that works once, which only their own tools make. */
 export async function open(db: D1Database, sent: Sent, now: number) {
-  const { cookie, write } = await sessionFor(db, now);
+  const { cookie, write } = await sessionFor(db, 'link', now);
   const [opened] = await db.batch([
     db
       .prepare("DELETE FROM admins WHERE token=? AND kind='opening' AND expires_at>?")
@@ -101,7 +106,8 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
       .bind(JSON.stringify(Object.keys(DAILY).filter((game) => DAILY[game]!.once))),
     db.prepare(
       `SELECT report.id, report.kind, report.detail, dsps.id AS dsp, dsps.code, dsps.name,
-         player.id AS player, player.username, record.perfect AS days
+         player.id AS player, player.username, record.perfect AS days, report.points,
+         report.seconds
        FROM reports report LEFT JOIN players player ON player.id=report.player
        JOIN dsps ON dsps.id=coalesce(player.dsp, report.dsp)
        LEFT JOIN records record ON record.player=player.id AND record.game=report.detail
@@ -135,11 +141,11 @@ export async function overview(db: D1Database, now: number): Promise<Overview> {
       ...dsp,
       linked: !!dsp.linked,
     })),
-    games: Object.entries(DAILY).map(([game, { once }]) => ({
+    games: Object.keys({ ...DAILY, ...ANYTIME }).map((game) => ({
       game,
       shown: !off.includes(game),
       played: counted(played!, game),
-      left: once ? counted(left!, game) : null,
+      left: DAILY[game]?.once ? counted(left!, game) : null,
     })),
     reports: (reports!.results as unknown as ReportRow[]).map(({ dsp, code, name, ...report }) => ({
       ...report,
@@ -240,17 +246,19 @@ export async function link(db: D1Database, id: string, sent: Sent, now: number) 
     .first<{ id: number }>();
   if (!holder) throw new Fault('changed', 409);
   if (sent.link === true) {
-    // It may have been another's there, which is off.
-    const before = '(SELECT id FROM dispatch_dsps WHERE dsp=? AND is_on=0)';
+    // Still so as each is written, or another's link may be ended for nothing.
+    const still = `EXISTS (
+      SELECT 1 FROM dispatch_dsps told JOIN dsps holder ON holder.code=told.code
+      WHERE told.id=?2 AND told.code=?3 AND told.is_on=1 AND told.dsp IS NULL AND holder.id=?1
+        AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?1 AND is_on=1)
+    )`;
+    const each = (write: string) => db.prepare(`${write} AND ${still}`).bind(holder.id, id, code);
     const answers = await db.batch([
-      db.prepare(`DELETE FROM dispatch_members WHERE dsp=${before}`).bind(holder.id),
-      db.prepare('UPDATE dispatch_dsps SET dsp=NULL WHERE dsp=? AND is_on=0').bind(holder.id),
-      db
-        .prepare(
-          `UPDATE dispatch_dsps SET dsp=?1 WHERE id=?2 AND code=?3 AND is_on=1 AND dsp IS NULL
-           AND NOT EXISTS (SELECT 1 FROM dispatch_dsps WHERE dsp=?1)`,
-        )
-        .bind(holder.id, id, code),
+      // It may have been another's there, which is off.
+      each(`DELETE FROM dispatch_members
+        WHERE dsp=(SELECT id FROM dispatch_dsps WHERE dsp=?1 AND is_on=0)`),
+      each('UPDATE dispatch_dsps SET dsp=NULL WHERE dsp=?1 AND is_on=0'),
+      each('UPDATE dispatch_dsps SET dsp=?1 WHERE id=?2'),
       db
         .prepare('UPDATE dsps SET verified=1, declined_at=NULL WHERE id=? AND changes()=1')
         .bind(holder.id),
@@ -269,7 +277,7 @@ export async function link(db: D1Database, id: string, sent: Sent, now: number) 
 
 /** Shows a game, or hides it. */
 export async function show(db: D1Database, game: string, { shown }: Sent, now: number) {
-  if (!Object.hasOwn(DAILY, game)) throw new Fault('not_found', 404);
+  if (!isGame(game)) throw new Fault('not_found', 404);
   const write =
     shown === true
       ? 'DELETE FROM hidden WHERE game=?'
@@ -292,19 +300,22 @@ export async function settle(db: D1Database, id: unknown, { remove }: Sent, now:
   if (report.kind !== 'scores' || remove !== true) return void (await end.run());
   const { player, game } = report;
   const each = (statement: string) => db.prepare(statement).bind(player, game);
+  const scores = Object.hasOwn(ANYTIME, game)
+    ? [each('DELETE FROM scores WHERE player=?1 AND game=?2')]
+    : ['scores', 'moved'].flatMap((table) => [
+        // Out of the overall score first, while there is something to say how much.
+        each(
+          `UPDATE ${table} SET points=${table}.points-gone.share, share=${table}.share-gone.share
+           FROM (SELECT * FROM ${table} WHERE player=?1 AND game=?2) gone
+           WHERE ${table}.player=?1 AND ${table}.game='${OVERALL}' AND ${table}.period=gone.period
+             ${table === 'moved' ? 'AND moved.dsp=gone.dsp' : ''}`,
+        ),
+        each(
+          `DELETE FROM ${table} WHERE player=?1 AND (game=?2 OR (game='${OVERALL}' AND points<=0))`,
+        ),
+      ]);
   await db.batch([
-    // Out of the overall score first, while there is something to say how much.
-    ...['scores', 'moved'].flatMap((table) => [
-      each(
-        `UPDATE ${table} SET points=${table}.points-gone.share, share=${table}.share-gone.share
-         FROM (SELECT * FROM ${table} WHERE player=?1 AND game=?2) gone
-         WHERE ${table}.player=?1 AND ${table}.game='${OVERALL}' AND ${table}.period=gone.period
-           ${table === 'moved' ? 'AND moved.dsp=gone.dsp' : ''}`,
-      ),
-      each(
-        `DELETE FROM ${table} WHERE player=?1 AND (game=?2 OR (game='${OVERALL}' AND points<=0))`,
-      ),
-    ]),
+    ...scores,
     each(
       `UPDATE records SET streak=0, best_streak=0, perfect=0, totals='{}'
        WHERE player=?1 AND game=?2`,

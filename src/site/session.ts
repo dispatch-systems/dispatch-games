@@ -273,6 +273,15 @@ export function take(game: string, { board, team }: Moved) {
   set({ is: 'player', today: { ...today, games, team: team ?? today.team } });
 }
 
+/** Shows what a round scored as the player's best, where it is. */
+export function beat(game: string, points: number) {
+  if (session.is !== 'player') return;
+  const { today } = session;
+  if (points <= (today.bests[game] ?? points)) return;
+  outdated = reads;
+  set({ is: 'player', today: { ...today, bests: { ...today.bests, [game]: points } } });
+}
+
 /** Changes what is shown of who is signed in, once the API has. */
 export function change(me: Partial<Player>) {
   outdated = reads;

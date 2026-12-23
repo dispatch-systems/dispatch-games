@@ -1,10 +1,18 @@
-import { beforeAll, expect, test, vi } from 'vitest';
-import type { Board } from '../../src/api.ts';
-import { DAILY } from '../../src/games/servers.ts';
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { Board, Round } from '../../src/api.ts';
+import { ANYTIME, DAILY } from '../../src/games/servers.ts';
+import { dropsOf } from '../games/stacking.ts';
 import { DB, drawn, fillLists, makeDsp, makePlayer } from './site.ts';
 
 const DAY = '2030-01-10';
 beforeAll(fillLists);
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(`${DAY}T17:00:00Z`);
+  await DB.batch(['dsps', 'boards'].map((table) => DB.prepare(`DELETE FROM ${table}`)));
+});
+/** Every board is old again. */
+const later = () => vi.setSystemTime(Date.now() + 60_000);
 
 /** The database, and the rows read and written through it as Cloudflare counts them: one in an
  * index is one more. A row written costs what a thousand read do. */
@@ -37,7 +45,14 @@ function counted() {
     prepare: (sql: string) => prepared(DB.prepare(sql)),
     batch: async (all: object[]) => (await DB.batch(all.map((each) => real.get(each)!))).map(count),
   };
-  return { rows, asked, db: db as unknown as D1Database };
+  /** The rows it took to do something. */
+  const cost = async (does: () => Promise<unknown>) => {
+    const before = { ...rows };
+    await does();
+    await Promise.all(asked.splice(0));
+    return { read: rows.read - before.read, written: rows.written - before.written };
+  };
+  return { cost, db: db as unknown as D1Database };
 }
 
 /** `count` verified DSPs at a station, each of twenty players who scored in every game today, this
@@ -56,7 +71,7 @@ async function fill(station: string, count: number) {
          FROM players, json_each(?) period, json_each(?) game WHERE dsp=?`,
       ).bind(
         JSON.stringify([DAY, '2030-01', 'all']),
-        JSON.stringify([...Object.keys(DAILY), 'overall']),
+        JSON.stringify([...Object.keys({ ...DAILY, ...ANYTIME }), 'overall']),
         id,
       ),
     ]);
@@ -110,26 +125,14 @@ const PLAYED: Record<string, (day: never) => [move: string, sent: object][]> = {
 };
 
 test("a player's day reads and writes as many rows as are written here", async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(`${DAY}T17:00:00Z`);
   await fill('DKL2', 6);
   const dsp = await fill('DNX4', 3);
   const player = await makePlayer(dsp);
   // The day is drawn, and another copy of the Worker has read it.
   await player.today();
 
-  const { rows, asked, db } = counted();
+  const { cost, db } = counted();
   player.db = db;
-  /** The rows it took to do something. */
-  const cost = async (does: () => Promise<unknown>) => {
-    const before = { ...rows };
-    await does();
-    await Promise.all(asked.splice(0));
-    return { read: rows.read - before.read, written: rows.written - before.written };
-  };
-
-  /** Every board is old again. */
-  const later = () => vi.setSystemTime(Date.now() + 60_000);
 
   const opening = await cost(() => player.today());
   const moves = { read: 0, written: 0 };
@@ -161,10 +164,45 @@ test("a player's day reads and writes as many rows as are written here", async (
 
   // Exact, so whatever changes what a day costs is seen. A change that is meant to is put here.
   expect({ opening, moves, finishing, coming, boards }).toEqual({
-    opening: { read: 180, written: 0 },
+    opening: { read: 183, written: 0 },
     moves: { read: 299, written: 29 },
     finishing: { read: 9239, written: 96 },
-    coming: { read: 7924, written: 12 },
+    coming: { read: 7927, written: 12 },
     boards: { read: 9165, written: 18 },
+  });
+});
+
+test('a round reads and writes as many rows as are written here', async () => {
+  await fill('DKL2', 6);
+  const dsp = await fill('DNX4', 3);
+  const player = await makePlayer(dsp);
+  const { cost, db } = counted();
+  player.db = db;
+
+  let seed = 0;
+  const play = (points: number) =>
+    cost(async () => {
+      const sent = { seed, drops: dropsOf(seed, Array(points).fill(0)) };
+      const answer = await player.post('/api/rounds/stack_up/finish', sent);
+      expect(answer).toMatchObject({ status: 200, points: 2 * points });
+      ({ seed } = answer as unknown as Round);
+    });
+  const start = () =>
+    cost(async () => {
+      ({ seed } = (await player.post('/api/rounds/stack_up/start')) as unknown as Round);
+    });
+  const starting = await start();
+  const again = await start();
+  later();
+  const best = await play(3);
+  // Within the minute, so everyone's board is as it was.
+  vi.setSystemTime(Date.now() + 30_000);
+  const worse = await play(2);
+
+  expect({ starting, again, best, worse }).toEqual({
+    starting: { read: 7, written: 1 },
+    again: { read: 5, written: 0 },
+    best: { read: 1350, written: 10 },
+    worse: { read: 255, written: 2 },
   });
 });

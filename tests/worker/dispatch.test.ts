@@ -69,7 +69,7 @@ test('a member new here picks a username, and from then on a ticket lets them in
     connects: false,
   });
   // Nobody is signed in by a ticket alone.
-  expect(browser.cookie).toBe('');
+  expect(await browser.get('/api/today')).toMatchObject({ status: 401 });
   const { pass } = arrival!;
   const joined = await browser.post('/api/dispatch/join', { pass, username: 'speedy42' });
   expect(joined).toMatchObject({
@@ -142,6 +142,32 @@ test('a ticket is used once, also of two who use it at once', async () => {
   expect((await Promise.all([open(), open()])).map(({ status }) => status).sort()).toEqual([
     200, 422,
   ]);
+});
+
+test('whoever is let in takes the place of the one before, also of the platform owner', async () => {
+  const at = new Dashboard();
+  const { member } = await at.player('speedy42');
+  const newcomer = await at.member();
+  const admin = async (browser: Browser) => (await browser.get('/api/admin')).status;
+  const today = async (browser: Browser) => (await browser.get('/api/today')).status;
+  const ticket = () => ticketOf({ kind: 'admin' });
+
+  const browser = await platformOwner();
+  expect(await admin(browser)).toBe(200);
+  await at.enter(member, browser);
+  expect([await admin(browser), await today(browser)]).toEqual([401, 200]);
+  await browser.post('/api/dispatch/enter', { ticket: ticket() });
+  expect([await admin(browser), await today(browser)]).toEqual([200, 401]);
+  // One who still has to pick a username isn't anyone yet.
+  const { arrival } = await at.enter(newcomer, browser);
+  expect([await admin(browser), await today(browser)]).toEqual([401, 401]);
+  await browser.post('/api/dispatch/enter', { ticket: ticket() });
+  await browser.post('/api/dispatch/join', { pass: arrival!.pass, username: 'late' });
+  expect([await admin(browser), await today(browser)]).toEqual([401, 200]);
+  // The platform owner is let in again whenever they come, so not for long.
+  const left = await platformOwner();
+  later(61 * MINUTE);
+  expect(await admin(left)).toBe(401);
 });
 
 test('a member is let in at their own DSP alone, and once it is linked', async () => {
@@ -227,6 +253,27 @@ test('what Dispatch said before is not taken after what it said since', async ()
   await tell('sync', { dsp: { id: at.id }, gone: true });
   expect(await at.sync({ at: before })).toMatchObject({ state: 'off' });
   expect(await codes()).toEqual([]);
+});
+
+test('members taken in late are not taken over those said since', async () => {
+  const at = new Dashboard();
+  const { member, browser } = await at.player('speedy42');
+  // What was said first has read who there was, and is about to take them off.
+  const batch = DB.batch.bind(DB);
+  let calls = 0;
+  vi.spyOn(DB, 'batch').mockImplementation(async (statements) => {
+    if (++calls === 2) {
+      later(1000);
+      at.members = [member];
+      await at.sync();
+    }
+    return batch(statements);
+  });
+  at.members = [];
+  expect(await at.sync()).toMatchObject({ status: 200, state: 'linked' });
+  vi.restoreAllMocks();
+  expect((await browser.get('/api/today')).status).toBe(200);
+  expect(await at.enter(member)).toMatchObject({ me: { id: browser.id } });
 });
 
 test('a sync of five hundred members is taken, and the same again writes next to nothing', async () => {
@@ -336,6 +383,23 @@ test('Games switched off leaves a DSP by itself, and on again links the same one
   expect(await at.enter(member)).toMatchObject({ me: { id: browser.id } });
 });
 
+test('who owns a DSP that was off is as Dispatch says once it is on again', async () => {
+  const at = new Dashboard();
+  const first = await at.player('speedy42', { owner: true });
+  const mate = await at.player('boxedin');
+  const { members } = at;
+  Object.assign(at, { on: false, members: [] });
+  await at.sync();
+  await DB.batch([
+    DB.prepare("UPDATE players SET role='manager' WHERE id=?").bind(first.browser.id),
+    DB.prepare("UPDATE players SET role='owner' WHERE id=?").bind(mate.browser.id),
+  ]);
+  Object.assign(at, { on: true, members });
+  await at.sync();
+  expect(await playerOf(first.browser.id)).toMatchObject({ role: 'owner' });
+  expect(await playerOf(mate.browser.id)).toMatchObject({ role: 'manager' });
+});
+
 test('a DSP deleted from Dispatch goes with everyone in it, unless it was unlinked', async () => {
   const [linked, off] = [new Dashboard(), new Dashboard()];
   const [gone, stays] = [await linked.player('speedy42'), await off.player('speedy42')];
@@ -393,6 +457,13 @@ test('an address that has five DSPs already, or is no address, keeps no owner ou
   // Two with one address couldn't both set a password by it.
   const same = await at.player('backroads', { owner: true, email: 'many@dsp.test' });
   expect(await playerOf(same.browser.id)).toMatchObject({ role: 'manager', email: null });
+  // Nor does one keep an address Dispatch no longer has for them.
+  none.member.email = 'before@dsp.test';
+  await at.sync();
+  expect(await playerOf(none.browser.id)).toMatchObject({ email: 'before@dsp.test' });
+  none.member.email = 'many@dsp.test';
+  await at.sync();
+  expect(await playerOf(none.browser.id)).toMatchObject({ email: null });
 });
 
 test.each([
@@ -530,6 +601,53 @@ test('a DSP whose short code another has waits, and the platform owner links the
   });
   await new Browser().post('/api/dispatch/join', { pass: theirs.pass, username: 'boxedin' });
   expect(await playerOf(owner.id)).toMatchObject({ role: 'manager' });
+});
+
+test('a password that was reset meanwhile makes no account anyone’s', async () => {
+  const { at, id } = await claimed();
+  const owner = await withPassword(id, { role: 'owner' });
+  const maria = await at.member();
+  const admin = await platformOwner();
+  await admin.post(`/api/admin/dispatch/${at.id}`, { link: true, seen: at.code });
+  const { arrival } = await at.enter(maria);
+  const batch = DB.batch.bind(DB);
+  vi.spyOn(DB, 'batch').mockImplementationOnce(async (statements) => {
+    await DB.prepare("UPDATE players SET password='1.new' WHERE id=?").bind(owner.id).run();
+    return batch(statements);
+  });
+  const said = { pass: arrival!.pass, username: owner.username, password: PASSWORD };
+  expect(await new Browser().post('/api/dispatch/connect', said)).toMatchObject({ status: 409 });
+  vi.restoreAllMocks();
+  expect(await at.enter(maria)).toHaveProperty('arrival');
+});
+
+test('a link that comes too late ends no other’s', async () => {
+  const { at, id } = await claimed();
+  const before = new Dashboard();
+  const { member } = await before.player('speedy42');
+  const old = (await dspOf(before.code))!.id;
+  before.on = false;
+  await before.sync();
+  // The one that is off is found at the short code another now has there.
+  await DB.batch([
+    DB.prepare('DELETE FROM dsps WHERE id=?').bind(id),
+    DB.prepare('UPDATE dsps SET code=? WHERE id=?').bind(at.code, old),
+  ]);
+  await at.sync();
+  const admin = await platformOwner();
+  const batch = DB.batch.bind(DB);
+  vi.spyOn(DB, 'batch').mockImplementationOnce(async (statements) => {
+    await DB.prepare('UPDATE dispatch_dsps SET is_on=0 WHERE id=?').bind(at.id).run();
+    return batch(statements);
+  });
+  expect(
+    await admin.post(`/api/admin/dispatch/${at.id}`, { link: true, seen: at.code }),
+  ).toMatchObject({ status: 409 });
+  vi.restoreAllMocks();
+  const { results } = await DB.prepare(
+    'SELECT member.member, told.dsp FROM dispatch_members member JOIN dispatch_dsps told ON told.id=member.dsp',
+  ).all();
+  expect(results).toEqual([{ member: member.id, dsp: old }]);
 });
 
 test('or makes a new one that takes the short code, and the other gets one like it', async () => {
@@ -719,6 +837,16 @@ test('Dispatch’s own page is told how far a member is, and where their DSP sta
   later(2 * MINUTE);
   expect(await ask(member.id)).toMatchObject({ rank: 1, of: 1 });
   expect((await games(member.id)).map(({ id }) => id)).not.toContain('huey');
+  // The board of DSPs is made once a minute, however many ask.
+  const made = vi.spyOn(DB, 'prepare');
+  await ask(member.id);
+  expect(made.mock.calls.filter(([sql]) => sql.includes('INSERT INTO boards'))).toEqual([]);
+  vi.restoreAllMocks();
+  // What one who has moved on plays is their new DSP's to see.
+  const other = await makeDsp();
+  await DB.prepare('UPDATE players SET dsp=? WHERE id=?').bind(other.id, browser.id).run();
+  expect((await games(member.id)).every(({ progress }) => progress === 0)).toBe(true);
+  await DB.prepare('UPDATE players SET dsp=? WHERE id=?').bind(id, browser.id).run();
   await DB.prepare('DELETE FROM hidden').run();
   expect(await ask(member.id, 'unknown')).toEqual({ status: 404, error: 'no_dsp' });
   at.on = false;

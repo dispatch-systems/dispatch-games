@@ -22,11 +22,13 @@ export async function textOf(request: Request, most: number) {
   const parts: AsyncIterable<Uint8Array> | [] = request.body ?? [];
   const decoder = new TextDecoder();
   let text = '';
+  let size = 0;
   for await (const part of parts) {
+    size += part.byteLength;
+    if (size > most) throw new Fault('too_large', 413);
     text += decoder.decode(part, { stream: true });
-    if (text.length > most) throw new Fault('too_large', 413);
   }
-  return text;
+  return text + decoder.decode();
 }
 
 /** What a request's text says, which is always an object. None of it is checked yet. */

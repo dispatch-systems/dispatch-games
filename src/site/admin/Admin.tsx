@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import type { Overview } from '../../api.ts';
 import { ask } from '../ask.ts';
 import { useAsked } from '../asked.ts';
+import { isFramed } from '../frame.ts';
+import { letIn } from '../session.ts';
 import { Bar, Tab } from '../ui/Page.tsx';
 import { Solo } from '../ui/Solo.tsx';
 import { Retry, Unreachable } from '../ui/Unreachable.tsx';
@@ -40,6 +42,9 @@ export default function Admin() {
 function Opened() {
   const [at, setAt] = useState<keyof typeof TABS>('DSPs');
   const { answer: all, failed, again } = useAsked<Overview>('/admin');
+  // A dashboard lets them in again.
+  if (failed === 'not_admin' && isFramed)
+    return <Unreachable again={() => void letIn().catch(again)} />;
   if (failed === 'not_admin')
     return (
       <Solo>

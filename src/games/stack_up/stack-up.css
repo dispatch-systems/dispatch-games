@@ -1,0 +1,42 @@
+.stack-up {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #7fcdf0;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.stack-up canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage > .stack-up {
+  border-radius: 36px;
+  /* Each touch drops a crate, and none moves the page. */
+  touch-action: none;
+  cursor: pointer;
+}
+
+.stack-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 18px 26px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.stack-guide > svg:not(.lucide) {
+  width: 35%;
+}
+
+@media (max-width: 720px) {
+  .stage > .stack-up {
+    border-radius: 28px;
+  }
+}

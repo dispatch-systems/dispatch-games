@@ -35,6 +35,7 @@ const TAKEN = new Set([
   'profile',
   'r',
   'signin',
+  'terms',
   ...Object.keys(DAILY),
 ]);
 

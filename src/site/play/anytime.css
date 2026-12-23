@@ -1,0 +1,26 @@
+/* A game's own picture has all of the place beside its score. */
+.review.whole {
+  display: block;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.result .error {
+  font-weight: 600;
+}
+
+/* For a screen reader alone. */
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 900px) {
+  .review.whole {
+    min-height: min(300px, 100dvh - 440px);
+  }
+}

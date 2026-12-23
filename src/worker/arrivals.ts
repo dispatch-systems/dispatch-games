@@ -57,7 +57,7 @@ export async function enter(
     .prepare('INSERT INTO dispatch_tickets (id, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING')
     .bind(ticket.id, ticket.until);
   if (!ticket.who) {
-    const { cookie, write } = await sessionFor(db, now);
+    const { cookie, write } = await sessionFor(db, 'dispatch', now);
     const [spent] = await db.batch([spend, write]);
     if (!spent!.meta.changes) throw new Fault('ticket_ended', 422);
     return { cookie };
@@ -149,10 +149,11 @@ export async function connect(
       .prepare(
         `UPDATE dispatch_members AS member SET player=?4, arrived_at=?5
          WHERE ${STILL_NEW} AND EXISTS (
-           SELECT 1 FROM players player WHERE player.id=?4 AND player.dsp=?3 AND ${CONNECTS}
+           SELECT 1 FROM players player
+           WHERE player.id=?4 AND player.dsp=?3 AND player.password=?6 AND ${CONNECTS}
          )`,
       )
-      .bind(who.dsp, who.member, row.dsp, known.id, now),
+      .bind(who.dsp, who.member, row.dsp, known.id, now, known.password),
     ...asTold(db, who.dsp, [who.member], [who.member]),
   ]);
   if (!taken!.meta.changes) {

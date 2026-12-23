@@ -1,6 +1,6 @@
 import { waitUntil } from 'cloudflare:workers';
 import type { Leaderboard, Places, Player, Row } from '../api.ts';
-import { DAILY } from '../games/servers.ts';
+import { DAILY, isGame } from '../games/servers.ts';
 import { dayAt, periodsOf } from './clock.ts';
 import { Fault } from './fault.ts';
 import { byId, type Who } from './session.ts';
@@ -129,12 +129,12 @@ async function make(db: D1Database, { of, period, game }: Which): Promise<Made> 
 
 const keyOf = ({ of, period, game }: Which) => `${of} ${period} ${game}`;
 
+const KEPT = 'SELECT key, made_at, stamp, data FROM boards WHERE data IS NOT NULL AND key';
 /** Reads boards as they are kept. One of `station:` is of the player's. */
 const boardsKept = (db: D1Database, who: Who, wanted: Which[]) =>
   db
     .prepare(
-      `SELECT key, made_at, stamp, data FROM boards
-       WHERE data IS NOT NULL AND key IN (
+      `${KEPT} IN (
          SELECT replace(value, ':', ':' || (SELECT station FROM dsps WHERE id=${who.dsp}))
          FROM json_each(?2)
        )`,
@@ -264,10 +264,20 @@ async function teams(db: D1Database, { dsp }: Player, period: string, game: stri
   return { rows: listed, mine: { ...row, scored: score!.scored } };
 }
 
-/** A DSP's place among the DSPs on `day`, if it has one, and how many do. */
-export async function standingOf(db: D1Database, dsp: number, day: string, now: number) {
-  const which: Which[] = [{ of: 'teams', period: day, game: OVERALL }];
-  const [made] = await boards(db, which, await boardsKept(db, byId({ id: 0 }), which).all(), now);
+const standings = (day: string): Which => ({ of: 'teams', period: day, game: OVERALL });
+/** Reads what `standingOf` goes by. */
+export const standingReads = (db: D1Database, day: string) =>
+  db.prepare(`${KEPT}=?`).bind(keyOf(standings(day)));
+/** A DSP's place among the DSPs on `day`, if it has one, and how many do. `read` is what
+ * `standingReads` found. */
+export async function standingOf(
+  db: D1Database,
+  dsp: number,
+  day: string,
+  now: number,
+  read: D1Result,
+) {
+  const [made] = await boards(db, [standings(day)], read, now);
   const mine = ranked(made!.rows, dsp).find(({ me }) => me);
   return { rank: mine?.rank ?? null, of: made!.count };
 }
@@ -304,7 +314,9 @@ export async function leaderboard(
   [found, scored]: D1Result[],
 ): Promise<Leaderboard> {
   const over = periodOf(period, now);
-  if (!over || !(game === OVERALL || Object.hasOwn(DAILY, game))) throw new Fault('not_found', 404);
+  // DSPs are ranked by what their players add up, which is in the daily games alone.
+  const isShown = game === OVERALL || (who === 'teams' ? Object.hasOwn(DAILY, game) : isGame(game));
+  if (!over || !isShown) throw new Fault('not_found', 404);
   if (who === 'dsp') return { rows: rows(found!), mine: null };
   if (who !== 'station' && who !== 'all' && who !== 'teams') throw new Fault('not_found', 404);
 

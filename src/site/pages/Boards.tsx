@@ -2,12 +2,13 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { Leaderboard } from '../../api.ts';
 import { useAsked } from '../asked.ts';
+import { lastLooked, look, type Looking } from '../looking.ts';
 import { useToday } from '../session.ts';
 import { Choice } from '../ui/Choice.tsx';
 import { Page } from '../ui/Page.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
 import { Standings } from '../ui/Standings.tsx';
-import { daily } from './Home.tsx';
+import { anytime, daily } from './Home.tsx';
 import './boards.css';
 
 const WHO = [
@@ -22,24 +23,22 @@ const PERIODS = [
   ['all', 'All time'],
 ] as const;
 
-type Asked = { who: (typeof WHO)[number][0]; game: string; period: (typeof PERIODS)[number][0] };
-/** The board last looked at, for whoever comes back to it. */
-let last: Asked = { who: 'dsp', game: 'overall', period: 'today' };
-/** Has a game's own board shown next. */
-export const lookAt = (game: string) => (last = { ...last, game, period: 'today' });
-
-export function Boards() {
+export default function Boards() {
   const today = useToday();
-  const [asked, setAsked] = useState(last);
+  const [asked, setAsked] = useState(lastLooked);
   const [seen, setSeen] = useState<{ board: Leaderboard; without: string }>();
-  const { who, game, period } = asked;
+  const { game, period } = asked;
+  const others = anytime(today);
+  const isDaily = (game: string) => !others.some(({ id }) => id === game);
+  // DSPs are ranked by the daily games alone.
+  const who = asked.who === 'teams' && !isDaily(game) ? 'dsp' : asked.who;
   // As long as the API keeps one before it makes it again.
   const minutes = period === 'all' && who !== 'dsp' ? 5 : 1;
   const { answer, failed, again } = useAsked<Leaderboard>(
     `/boards/${who}/${game}/${period}`,
     minutes * 60_000,
   );
-  const ask = (change: Partial<Asked>) => setAsked((last = { ...asked, ...change }));
+  const ask = (change: Partial<Looking>) => setAsked(look({ ...asked, ...change }));
 
   // The one before stays up until this one is here.
   if (answer && answer !== seen?.board)
@@ -52,7 +51,12 @@ export function Boards() {
     <Page at="/leaderboards" className="boards">
       <h1>Leaderboards</h1>
       <div className="picks">
-        <Choice label="Who" value={who} options={WHO} choose={(who) => ask({ who })} />
+        <Choice
+          label="Who"
+          value={who}
+          options={WHO}
+          choose={(who) => ask({ who, game: who === 'teams' && !isDaily(game) ? 'overall' : game })}
+        />
         <div>
           <label className="select">
             <select
@@ -61,7 +65,7 @@ export function Boards() {
               onChange={(event) => ask({ game: event.target.value })}
             >
               <option value="overall">Overall</option>
-              {daily(today).map(({ id, name }) => (
+              {[...daily(today), ...(who === 'teams' ? [] : others)].map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
                 </option>

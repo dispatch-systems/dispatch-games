@@ -21,6 +21,8 @@ if (!db) throw new Error('The database on this machine has no tables yet.');
 
 /** The most a day of each game scores, as its server says. */
 const MOST = { wordy: 6, huey: 500, vault: 10, categories: 100, slice: 500, pin_city: 500 };
+/** What a very good round scores in each game that is played at any time. */
+const GOOD = { stack_up: 100 };
 
 /** Each DSP's code, name, station, whether it is verified, and its players, its owner first. */
 const DSPS: [string, string, string, boolean, string][] = [
@@ -95,6 +97,15 @@ async function fill(now: number) {
           overall[period]! += share;
         }
         add('records', { player, game, played, streak, best_streak: streak + 5 });
+      }
+      for (const [game, good] of Object.entries(GOOD)) {
+        const best = Math.round(good * (0.2 + 0.8 * chance(username, game)));
+        // The day's is among the month's, and that among all.
+        const parts = { [today]: 0.6, [month]: 0.85, [all]: 1 };
+        for (const [period, part] of Object.entries(parts))
+          if (period !== today || username !== 'speedy42')
+            add('scores', { player, period, game, points: Math.round(best * part), share: 0 });
+        add('records', { player, game, played: 40 });
       }
       for (const [period, share] of Object.entries(overall))
         if (share) add('scores', { player, period, game: 'overall', points: share, share });

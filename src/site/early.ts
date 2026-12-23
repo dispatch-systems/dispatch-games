@@ -2,7 +2,7 @@ import type { Today } from '../api.ts';
 import { ask } from './ask.ts';
 import { askWho, isFramed } from './frame.ts';
 import { signedInAs } from './kept.ts';
-import { loadScreensAt } from './play/screens.ts';
+import { loadGameAt } from './play/screens.ts';
 
 /** Asks for the day, `by` whoever is signed in. Another tab may sign someone else in before the
  * answer is here. */
@@ -13,7 +13,7 @@ export const early = signedInAs() ? askToday() : undefined;
 // It may fail before anybody waits for it.
 early?.asked.catch(() => undefined);
 // The game that is opened by its address, too.
-if (early) void loadScreensAt(location.pathname);
+if (early) loadGameAt(location.pathname);
 
 /** Who is at the dashboard that holds the site, asked as early. */
 export const earlyWho = isFramed ? askWho() : undefined;

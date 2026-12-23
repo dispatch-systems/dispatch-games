@@ -2,12 +2,15 @@ import { GAMES } from '../../games/index.ts';
 import { Link } from '../route.tsx';
 import './front.css';
 
-/** What anyone sees before signing in: every game's cover, and the two ways in. */
+/** How many covers there is room for. */
+const SHOWN = 6;
+
+/** What anyone sees before signing in: the games' covers, and the two ways in. */
 export function Front() {
   return (
     <main className="front">
       <div className="front-wall">
-        {GAMES.map((game) => (
+        {GAMES.slice(0, SHOWN).map((game) => (
           <div key={game.id} style={{ background: game.color }}>
             <img src={game.cover} alt={game.name} />
           </div>

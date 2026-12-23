@@ -32,6 +32,7 @@ const FAULTS: Record<string, Fault> = {
   too_many_claims: { text: 'This email already has 5 DSPs.' },
   too_many: { text: 'Too many tries. Wait a minute.' },
   owner: { text: 'Make someone else the owner first.' },
+  dsp_waiting: { text: 'Games isn’t ready for your DSP yet.' },
   dsp_full: { text: 'This DSP is full.' },
   gone: { text: 'They are no longer here.' },
   changed: { text: 'That just changed. Try again.' },

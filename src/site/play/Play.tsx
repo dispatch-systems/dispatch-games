@@ -4,7 +4,7 @@ import type { Board, Moved, Today } from '../../api.ts';
 import { GAMES, type Game } from '../../games/index.ts';
 import { Refusal } from '../ask.ts';
 import { keep, recall } from '../kept.ts';
-import { lookAt } from '../pages/Boards.tsx';
+import { lookAt } from '../looking.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
 import { askAs, load, take, useToday, whose } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
@@ -19,7 +19,7 @@ import './play.css';
 const BEHIND = ['moved', 'no_game_today'];
 
 /** A game's page. */
-export function Play({ id }: { id: string }) {
+export default function Play({ id }: { id: string }) {
   const board = useToday().games[id];
   const game = GAMES.find((each) => each.id === id)!;
   // It may be hidden, or have nothing to draw a day from.
@@ -32,7 +32,7 @@ type Open = 'guide' | 'statistics' | 'share';
 
 function Day({ game, board }: { game: Game; board: Board }) {
   const by = whose(useToday().me);
-  const { id, name } = game;
+  const { id } = game;
   const screens = use(screensOf(id));
   const { Play, Review, HowToPlay } = screens;
   const [seeing, setSeeing] = useState(false);
@@ -81,42 +81,26 @@ function Day({ game, board }: { game: Game; board: Board }) {
   const playing = !board.result || seeing;
   return (
     <Page at="/" className="play">
-      <header>
-        <Link className="btn second slim" to="/" back aria-label="Games">
-          <ChevronLeft size={18} />
-          <span>Games</span>
-        </Link>
-        <h1>{name}</h1>
-        <div>
-          {screens.contrasts && (
-            <Tool
-              name="High contrast"
-              pressed={contrast}
-              press={() => {
-                setContrast(!contrast);
-                keep(`contrast ${id}`, !contrast);
-              }}
-            >
-              <Contrast size={18} />
-            </Tool>
-          )}
-          <Tool name="Statistics" press={() => setOpen('statistics')}>
-            <ChartNoAxesColumn size={18} />
-          </Tool>
-          <Tool name="How to play" press={() => setOpen('guide')}>
-            <CircleHelp size={18} />
-          </Tool>
+      <Top game={game}>
+        {screens.contrasts && (
           <Tool
-            name="Leaderboard"
+            name="High contrast"
+            pressed={contrast}
             press={() => {
-              lookAt(id);
-              go('/leaderboards');
+              setContrast(!contrast);
+              keep(`contrast ${id}`, !contrast);
             }}
           >
-            <Trophy size={18} />
+            <Contrast size={18} />
           </Tool>
-        </div>
-      </header>
+        )}
+        <Tool name="Statistics" press={() => setOpen('statistics')}>
+          <ChartNoAxesColumn size={18} />
+        </Tool>
+        <Tool name="How to play" press={() => setOpen('guide')}>
+          <CircleHelp size={18} />
+        </Tool>
+      </Top>
       {playing ? (
         <div className="room">
           <div className="stage">
@@ -137,12 +121,9 @@ function Day({ game, board }: { game: Game; board: Board }) {
         </div>
       )}
       {open === 'guide' && (
-        <Sheet title="How to play" close={close}>
+        <Guide close={close} playing={playing}>
           <HowToPlay contrast={contrast} />
-          <button type="button" className="btn" onClick={close}>
-            {playing ? 'Play' : 'OK'}
-          </button>
-        </Sheet>
+        </Guide>
       )}
       {open === 'statistics' && (
         <Sheet title="Statistics" close={close}>
@@ -156,8 +137,49 @@ function Day({ game, board }: { game: Game; board: Board }) {
   );
 }
 
+/** What is over a game: the way back, its name, and its buttons. */
+export const Top = ({ game: { id, name }, children }: { game: Game; children: ReactNode }) => (
+  <header>
+    <Link className="btn second slim" to="/" back aria-label="Games">
+      <ChevronLeft size={18} />
+      <span>Games</span>
+    </Link>
+    <h1>{name}</h1>
+    <div>
+      {children}
+      <Tool
+        name="Leaderboard"
+        press={() => {
+          lookAt(id);
+          go('/leaderboards');
+        }}
+      >
+        <Trophy size={18} />
+      </Tool>
+    </div>
+  </header>
+);
+
+/** How a game is played, over it. */
+export const Guide = ({
+  close,
+  playing,
+  children,
+}: {
+  close: () => void;
+  playing: boolean;
+  children: ReactNode;
+}) => (
+  <Sheet title="How to play" close={close}>
+    {children}
+    <button type="button" className="btn" onClick={close}>
+      {playing ? 'Play' : 'OK'}
+    </button>
+  </Sheet>
+);
+
 /** One of the buttons over a game, by its name where there is room. */
-const Tool = ({
+export const Tool = ({
   name,
   press,
   pressed,

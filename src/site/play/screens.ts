@@ -1,20 +1,23 @@
 import type { Screens } from '../../games/screens.ts';
 import { part } from '../part.ts';
 
-type Any = Screens<object>;
-const files = import.meta.glob<Any>('../../games/*/screens.tsx', { import: 'screens' });
-const opened = new Map<string, Promise<Any>>();
+const files = import.meta.glob('../../games/*/screens.tsx', { import: 'screens' });
+const opened = new Map<string, Promise<unknown>>();
 
-/** Has the browser load a game's screens. */
-export const loadScreens = (game: string) => files[`../../games/${game}/screens.tsx`]!();
+export const loadPlay = () => import('./Play.tsx');
+const loadScreens = (game: string) => files[`../../games/${game}/screens.tsx`]!();
+/** Has the browser load a game: its screens, and the page they are on. */
+export const loadGame = (game: string) => Promise.all([loadScreens(game), loadPlay()]);
 /** The same before anyone knows the games, for the address of one. */
-export const loadScreensAt = (path: string) =>
-  files[`../../games/${path.slice(1).replaceAll('-', '_')}/screens.tsx`]?.().catch(() => undefined);
+export function loadGameAt(path: string) {
+  const game = path.slice(1).replaceAll('-', '_');
+  if (`../../games/${game}/screens.tsx` in files) loadGame(game).catch(() => undefined);
+}
 
 /** The screens of a game someone opens, for a page to draw: one promise however often it asks, as it
  * would wait for another in place of one that failed. */
-export function screensOf(game: string) {
+export function screensOf<Kind = Screens<object>>(game: string) {
   const screens = opened.get(game) ?? part(() => loadScreens(game));
   opened.set(game, screens);
-  return screens;
+  return screens as Promise<Kind>;
 }
