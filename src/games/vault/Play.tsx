@@ -11,9 +11,9 @@ const KEYS = [...'123456789', 'Backspace', '0', 'Enter'];
 
 export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const { guesses, limit, hints } = board;
-  // Digits are entered for one attempt, and gone with it.
-  const [entered, setEntered] = useState<Entry & { attempt: number }>({ attempt: 0, code: BLANK });
-  const entry = entered.attempt === guesses.length ? entered : { code: BLANK };
+  /** The digits entered for each attempt. */
+  const [entries, setEntries] = useState<Record<number, Entry>>({});
+  const entry = entries[guesses.length] ?? { code: BLANK };
   const [fault, setFault] = useState<string>();
   const [sending, setSending] = useState(false);
   const [hinting, setHinting] = useState(false);
@@ -23,13 +23,15 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const over = !!board.result;
   useEnd(over, last, finish);
 
-  const change = (next: Entry) => {
-    if (over || sending) return;
-    setEntered({ ...next, attempt: guesses.length });
+  const change = (next: (entry: Entry) => Entry) => {
+    if (over) return;
+    // While an attempt is answered, they are for the one after it.
+    const attempt = guesses.length + (sending ? 1 : 0);
+    setEntries((all) => ({ ...all, [attempt]: next(all[attempt] ?? { code: BLANK }) }));
     setFault(undefined);
   };
   async function press(key: string) {
-    if (key !== 'Enter') return change(enter(entry, key));
+    if (key !== 'Enter') return change((entry) => enter(entry, key));
     if (over || sending) return;
     const { code } = entry;
     const why = wrong(
@@ -39,8 +41,9 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
     setFault(why);
     if (why) return;
     setSending(true);
-    await send('guess', { code }).catch(() => undefined);
+    const after = await send('guess', { code }).catch(() => undefined);
     setSending(false);
+    if (!after) setEntries({ [guesses.length]: entry });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -72,7 +75,7 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
               type="button"
               aria-pressed={!over && cursor(entry) === at}
               aria-label={`Digit ${at + 1}${digit === '-' ? '' : `, ${digit}`}`}
-              onClick={() => change({ ...entry, picked: at })}
+              onClick={() => !sending && change((entry) => ({ ...entry, picked: at }))}
             >
               {digit === '-' ? '' : digit}
             </button>

@@ -9,9 +9,9 @@ import type { WordyBoard } from './server.ts';
 import { isGuess } from './words.ts';
 
 export function Play({ board, send, finish, contrast, covered }: Playing<WordyBoard>) {
-  // Letters are typed for one guess, and gone with it.
-  const [{ turn, letters }, setTyped] = useState({ turn: 0, letters: '' });
-  const typed = turn === board.turn ? letters : '';
+  /** The letters typed for each guess, by its turn. */
+  const [letters, setLetters] = useState<Record<number, string>>({});
+  const typed = letters[board.turn] ?? '';
   // Counted, so that the row shakes again.
   const [refused, setRefused] = useState({ times: 0, isWord: true });
   const [sending, setSending] = useState(false);
@@ -21,17 +21,21 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
   const over = !!board.result;
 
   async function press(key: string) {
-    if (over || sending) return;
+    if (over) return;
     if (key !== 'Enter') {
-      setTyped({ turn: board.turn, letters: typing(typed, key) });
+      // While a guess is answered, they are for the one after it.
+      const turn = board.turn + (sending ? 1 : 0);
+      setLetters((all) => ({ ...all, [turn]: typing(all[turn] ?? '', key) }));
       return setRefused({ times: 0, isWord: true });
     }
+    if (sending) return;
     const isWord = typed.length < LETTERS || isGuess(typed);
     if (typed.length < LETTERS || !isWord)
       return setRefused(({ times }) => ({ times: times + 1, isWord }));
     setSending(true);
-    await send('guess', { word: typed }).catch(() => undefined);
+    const after = await send('guess', { word: typed }).catch(() => undefined);
     setSending(false);
+    if (!after) setLetters({ [board.turn]: typed });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
