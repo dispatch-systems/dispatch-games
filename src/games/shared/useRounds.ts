@@ -11,7 +11,10 @@ export function useRounds<Shown extends { rounds: unknown[] }>({
   const { rounds } = board;
   /** How many rounds the player has gone on from. */
   const [seen, setSeen] = useState(rounds.length);
-  const [busy, setBusy] = useState(false);
+  /** The round being answered. It is once the board has it, in the same moment, so that no press
+   * falls between the two. */
+  const [sent, setSent] = useState<number>();
+  const busy = sent === rounds.length;
   /** Whether they went on before the answer came. */
   const hurried = useRef(false);
   const goOn = (from: typeof board) => (from.result ? finish() : setSeen(from.rounds.length));
@@ -26,9 +29,9 @@ export function useRounds<Shown extends { rounds: unknown[] }>({
     guess: async (move: string, said: object) => {
       if (busy || last) return;
       hurried.current = false;
-      setBusy(true);
+      setSent(rounds.length);
       const after = await send(move, said).catch(() => undefined);
-      setBusy(false);
+      setSent(undefined);
       if (after && hurried.current) goOn(after);
     },
     next: () => {
