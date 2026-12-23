@@ -4,14 +4,16 @@ type Any = Screens<object>;
 const files = import.meta.glob<Any>('../../games/*/screens.tsx', { import: 'screens' });
 const loading = new Map<string, Promise<Any>>();
 
-/** A game's screens, loaded once. */
+/** Loads a game's screens, which the browser has from then on. */
+export const loadScreens = (game: string) => files[`../../games/${game}/screens.tsx`]!();
+
+/** The same for a page to draw, which has to be given one promise however often it asks. That
+ * includes one that failed: given another, it would wait for that, and so on without end. */
 export function screensOf(game: string) {
   let screens = loading.get(game);
   if (!screens) {
-    screens = files[`../../games/${game}/screens.tsx`]!();
+    screens = loadScreens(game);
     loading.set(game, screens);
-    // Asked for again where it couldn't be.
-    screens.catch(() => loading.delete(game));
   }
   return screens;
 }

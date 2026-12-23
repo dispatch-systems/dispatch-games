@@ -1,7 +1,7 @@
 import { Fragment, lazy, useEffect, type ComponentType } from 'react';
 import { addressOf, GAMES } from '../games/index.ts';
 import { Play } from './play/Play.tsx';
-import { screensOf } from './play/screens.ts';
+import { loadScreens } from './play/screens.ts';
 import { Boards } from './pages/Boards.tsx';
 import { Front } from './pages/Front.tsx';
 import { Home } from './pages/Home.tsx';
@@ -45,7 +45,7 @@ export function App() {
     // So that going to one shows it at once.
     const timer = setTimeout(() => {
       for (const page of Object.values(LATER)) void page();
-      for (const { id } of GAMES) void screensOf(id);
+      for (const { id } of GAMES) void loadScreens(id);
     }, 2000);
     return () => clearTimeout(timer);
   }, [playing]);
