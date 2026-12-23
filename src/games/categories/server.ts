@@ -34,6 +34,8 @@ export type CategoriesTotals = { solved: number; perfect: number; hardestFirst: 
 
 export const categories: Daily<Day, Play> = {
   most: 100,
+  often: true,
+  once: true,
   async draw(from) {
     const [puzzle] = await from.least(1);
     const order = shuffled(Array.from({ length: GROUPS * GROUPS }, (_, tile) => tile));

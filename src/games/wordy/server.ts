@@ -24,6 +24,7 @@ const outcome = ({ guesses }: Play, { word }: Day) => {
 
 export const wordy: Daily<Day, Play> = {
   most: points(1),
+  once: true,
   async draw(from) {
     const [word] = await from.least(1);
     return { day: { word: word!.item }, items: [word!.item] };

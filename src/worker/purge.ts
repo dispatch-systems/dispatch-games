@@ -30,6 +30,8 @@ export async function forgetOld(db: D1Database, now: number) {
       .bind(now - IDLE * DAY, day(IDLE)),
     db.prepare('DELETE FROM sessions WHERE renewed_at<?').bind(now - SESSIONS * DAY),
     db.prepare('DELETE FROM passes WHERE expires_at<?').bind(now),
+    db.prepare('DELETE FROM admins WHERE expires_at<?').bind(now),
+    db.prepare('DELETE FROM boards WHERE made_at<?').bind(now - DAY),
     db.prepare('DELETE FROM resets WHERE expires_at<?').bind(now),
     db.prepare('DELETE FROM codes WHERE sent_at<?').bind(now - DAY),
   ]);

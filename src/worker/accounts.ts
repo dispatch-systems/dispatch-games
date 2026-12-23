@@ -13,37 +13,15 @@ const WAIT = 15 * MINUTE;
 /** The most DSPs one address may claim. */
 const CLAIMS = 5;
 
-/** What the site shows of who is signed in. */
-export interface Me {
-  id: number;
-  username: string;
-  first: string;
-  last: string;
-  role: Player['role'];
-  removed: boolean;
-  dsp: { code: string; name: string; station: string; verified: boolean };
-}
-
-export async function me(db: D1Database, id: number): Promise<Me> {
-  const row = await db
-    .prepare(
-      `SELECT player.username, player.first_name AS first, player.last_name AS last, player.role,
-         player.removed_at, dsps.code, dsps.name, dsps.station, dsps.verified
-       FROM players player JOIN dsps ON dsps.id=player.dsp WHERE player.id=?`,
-    )
-    .bind(id)
-    .first<
-      Pick<Me, 'username' | 'first' | 'last' | 'role'> &
-        Omit<Me['dsp'], 'verified'> & { verified: number; removed_at: number | null }
-    >();
-  const { removed_at, code, name, station, verified, ...rest } = row!;
-  const dsp = { code, name, station, verified: !!verified };
-  return { id, ...rest, removed: removed_at !== null, dsp };
-}
-
 /** Whether a write failed because someone else has the name. */
 const isTaken = (failure: unknown) =>
   failure instanceof Error && failure.message.includes('UNIQUE constraint failed');
+
+/** Writes a DSP, unless another has its short code. */
+export const coded = <T>(write: Promise<T>) =>
+  write.catch((failure: unknown) => {
+    throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
+  });
 
 /** A username like `name` that nobody at the DSP has. */
 async function free(db: D1Database, dsp: number, name: string) {
@@ -168,8 +146,8 @@ export async function claim(db: D1Database, sent: Sent, now: number): Promise<Kn
   const { username, first, last, password } = await person(sent);
   const pass = await digest(String(sent.pass));
   const invite = short(6);
-  const made = await db
-    .batch<{ id: number }>([
+  const made = await coded(
+    db.batch<{ id: number }>([
       // The pass is spent here, and only by an address with claims left.
       db
         .prepare(
@@ -185,10 +163,8 @@ export async function claim(db: D1Database, sent: Sent, now: number): Promise<Kn
         )
         .bind(username, password, first, last, address, now, invite),
       db.prepare('DELETE FROM passes WHERE token=? AND changes()=1').bind(pass),
-    ])
-    .catch((failure: unknown) => {
-      throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
-    });
+    ]),
+  );
   const owner = made[1]!.results[0];
   if (!owner) {
     await provenBy(db, sent.pass, now);
@@ -287,7 +263,7 @@ export async function changePassword(db: D1Database, player: Player, sent: Sent)
 export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, now: number) {
   const username = names.username(sent);
   const [first, last] = [names.personName(sent, 'first'), names.personName(sent, 'last')];
-  await named(db, dsp, username, () =>
+  await named(db, dsp.id, username, () =>
     db
       .prepare('UPDATE players SET username=?, first_name=?, last_name=? WHERE id=?')
       .bind(username, first, last, id)
@@ -301,7 +277,7 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
  * stays in its total. */
 export async function move(db: D1Database, player: Player, sent: Sent) {
   const dsp = await invitedTo(db, sent.code, sent.invite);
-  if (dsp.id === player.dsp && !player.removed) return;
+  if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : names.username(sent);
   const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
@@ -310,7 +286,7 @@ export async function move(db: D1Database, player: Player, sent: Sent) {
           `UPDATE players SET dsp=?, username=?, role='player', email=NULL, removed_at=NULL
            WHERE id=? AND dsp=? AND role<>'owner'`,
         )
-        .bind(dsp.id, username, player.id, player.dsp),
+        .bind(dsp.id, username, player.id, player.dsp.id),
       db
         .prepare(
           `INSERT INTO moved (dsp, period, game, player, points, share)
@@ -325,7 +301,7 @@ export async function move(db: D1Database, player: Player, sent: Sent) {
            WHERE player=?1 AND scores.points>before.points AND changes()=1
            ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
         )
-        .bind(player.id, player.dsp),
+        .bind(player.id, player.dsp.id),
     ]),
   );
   if (!moved!.meta.changes) throw new Fault('owner', 409);
