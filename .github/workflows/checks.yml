@@ -6,8 +6,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  # By branch: `dev` and `main` may push the same commit, and each needs its own checks.
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
     runs-on: ubuntu-latest

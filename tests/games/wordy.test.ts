@@ -1,0 +1,52 @@
+import { expect, test } from 'vitest';
+import { marks, type Mark } from '../../src/games/wordy/rules.ts';
+import { wordy, type WordyBoard } from '../../src/games/wordy/server.ts';
+import { Played } from './day.ts';
+
+const SHORT: Record<string, Mark> = { '2': 'right', '1': 'elsewhere', '0': 'absent' };
+
+test.each([
+  ['crane', 'crane', '22222'],
+  ['crane', 'nacre', '11112'],
+  ['crane', 'moist', '00000'],
+  // One `e` in the word: the one in its place takes it, and the others are not in it.
+  ['crane', 'eerie', '00102'],
+  // Two `l`s guessed, one held: the first is elsewhere, the second not in it.
+  ['slate', 'hello', '01100'],
+  // Two held, two guessed, neither in its place.
+  ['llama', 'hello', '00110'],
+])('against %s, %s is marked %s', (answer, guess, expected) => {
+  expect(marks(answer, guess)).toEqual([...expected].map((mark) => SHORT[mark]));
+});
+
+test('a day ends when its word is guessed, and shows the word only then', () => {
+  const day = new Played(wordy, { word: 'crane' });
+  expect(day.view()).toEqual({ limit: 6, guesses: [], outcome: 'playing', answer: null });
+  const missed = day.send('guess', { word: 'moist' }) as WordyBoard;
+  expect(missed).toMatchObject({ outcome: 'playing', answer: null });
+  expect(day.points()).toBeNull();
+  const solved = day.send('guess', { word: 'crane' }) as WordyBoard;
+  expect(solved).toMatchObject({ outcome: 'solved', answer: 'crane' });
+  expect(day.points()).toBe(5);
+});
+
+test('six wrong guesses end the day with nothing scored', () => {
+  const day = new Played(wordy, { word: 'crane' });
+  for (let i = 0; i < 6; i++) {
+    expect(day.points()).toBeNull();
+    day.send('guess', { word: 'moist' });
+  }
+  expect(day.view()).toMatchObject({ outcome: 'missed', answer: 'crane' });
+  expect(day.points()).toBe(0);
+});
+
+test('the last guess may still solve it, for a point', () => {
+  const day = new Played(wordy, { word: 'crane' });
+  for (let i = 0; i < 5; i++) day.send('guess', { word: 'moist' });
+  day.send('guess', { word: 'crane' });
+  expect(day.points()).toBe(1);
+});
+
+test.each(['cran', 'cranes', 'CRANE', 'cr4ne', 7, undefined])('%s is no guess', (word) => {
+  expect(() => new Played(wordy, { word: 'crane' }).send('guess', { word })).toThrow('not_a_word');
+});

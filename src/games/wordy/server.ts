@@ -1,0 +1,51 @@
+import type { Daily } from '../daily.ts';
+import { Refused } from '../refused.ts';
+import { GUESSES, LETTERS, marks, points, type Mark } from './rules.ts';
+
+type Day = { word: string };
+type Play = { guesses: string[] };
+
+/** The player's day. The word comes only once it is over. */
+export interface WordyBoard {
+  limit: number;
+  guesses: { word: string; marks: Mark[] }[];
+  outcome: 'playing' | 'solved' | 'missed';
+  answer: string | null;
+}
+
+const outcome = ({ guesses }: Play, { word }: Day) => {
+  if (guesses.at(-1) === word) return 'solved';
+  return guesses.length >= GUESSES ? 'missed' : 'playing';
+};
+
+export const wordy: Daily<Day, Play> = {
+  most: points(1),
+  async draw(from) {
+    const [word] = await from.least(1);
+    return { day: { word: word!.item }, items: [word!.item] };
+  },
+  start: { guesses: [] },
+  moves: {
+    // Whether it is a word is checked before it is sent: a guess that isn't only wastes a turn.
+    guess({ guesses }, { word }) {
+      if (typeof word !== 'string' || word.length !== LETTERS || !/^[a-z]+$/.test(word))
+        throw new Refused('not_a_word');
+      return { guesses: [...guesses, word] };
+    },
+  },
+  turn: ({ guesses }) => guesses.length,
+  points(play, day) {
+    const now = outcome(play, day);
+    return now === 'playing' ? null : now === 'solved' ? points(play.guesses.length) : 0;
+  },
+  progress: ({ guesses }) => guesses.length / GUESSES,
+  view(play, day): WordyBoard {
+    const now = outcome(play, day);
+    return {
+      limit: GUESSES,
+      guesses: play.guesses.map((word) => ({ word, marks: marks(day.word, word) })),
+      outcome: now,
+      answer: now === 'playing' ? null : day.word,
+    };
+  },
+};
