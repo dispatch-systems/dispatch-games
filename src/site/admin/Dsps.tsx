@@ -59,8 +59,10 @@ export function Dsps({ all, again }: Looked) {
                       key={String(yes)}
                       type="button"
                       className={yes ? 'btn slim' : 'btn second slim'}
-                      onClick={() =>
-                        dsp.wanted
+                      onClick={({ detail }) =>
+                        // The second click of a double one is on the DSP that came up in its place.
+                        detail < 2 &&
+                        (dsp.wanted
                           ? answer(dsp, { wanted: null, ...(yes && dsp.wanted) }, 'wanted', {
                               approved: yes,
                               seen: dsp.wanted,
@@ -68,7 +70,7 @@ export function Dsps({ all, again }: Looked) {
                           : answer(dsp, { waiting: false, verified: yes }, 'verified', {
                               verified: yes,
                               seen: dsp,
-                            })
+                            }))
                       }
                     >
                       {yes ? (dsp.wanted ? 'Approve' : 'Verify') : 'Decline'}
