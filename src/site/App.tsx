@@ -26,9 +26,9 @@ const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
 const Claim = lazy(() => part(LATER.claim));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
-const ahead = (load: () => Promise<unknown>) => void load().catch(() => undefined);
+const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);
 /** Does it once what was just drawn is on the screen. */
-const afterPaint = (then: () => void) => void requestAnimationFrame(() => setTimeout(then));
+const afterPaint = (then: () => unknown) => void requestAnimationFrame(() => setTimeout(then));
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
@@ -49,16 +49,16 @@ export function App() {
   const game = gameAt(first);
   useEffect(() => {
     // Loaded while the API says who is here.
-    if (game) ahead(() => loadScreens(game.id));
+    if (game) void ahead(() => loadScreens(game.id));
   }, [game]);
   const next = playing ? nextOf(session.today)?.id : undefined;
   useEffect(() => {
     if (!playing) return;
     // So that going to one shows it at once: the likeliest first, and then all of them.
-    if (next) ahead(() => loadScreens(next));
-    afterPaint(() => {
-      for (const { id } of GAMES) ahead(() => loadScreens(id));
-      for (const page of Object.values(LATER)) ahead(page);
+    afterPaint(async () => {
+      if (next) await ahead(() => loadScreens(next));
+      for (const { id } of GAMES) void ahead(() => loadScreens(id));
+      for (const page of Object.values(LATER)) void ahead(page);
     });
   }, [playing, next]);
 
