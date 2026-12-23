@@ -3,7 +3,7 @@ import { memo, useState } from 'react';
 import type { Mate, Players as Everyone } from '../../api.ts';
 import { useAsked } from '../asked.ts';
 import { Elsewhere } from '../route.tsx';
-import { many, on } from '../say.ts';
+import { many } from '../say.ts';
 import { useToday } from '../session.ts';
 import { Page } from '../ui/Page.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
@@ -91,3 +91,19 @@ const Line = memo(({ mate, manage }: { mate: Mate; manage?: (mate: Mate) => void
     )}
   </li>
 ));
+
+// Made once, as making one takes longer than all it is for.
+const thisYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const before = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/** A day of this year, or of another: Dec 4, or Dec 4, 2025. */
+function on(time: number) {
+  const day = new Date(time);
+  const now = new Date();
+  if (day.toDateString() === now.toDateString()) return 'today';
+  return (day.getFullYear() === now.getFullYear() ? thisYear : before).format(day);
+}
