@@ -153,13 +153,36 @@ test('a day is shown before the API has it only to the build of the site that ke
   expect(shown(site)).toBeDefined();
 });
 
-test('the day asked for as the site loads isn’t taken where someone else is signed in since', async () => {
-  await openAs(2);
-  await open();
-  await asked('/today').answer(day(1));
-  expect(theirs()).toBe(2);
-  await asked('/today').answer(day(2, board(1)));
-  expect(kept.get('today')).toBe(JSON.stringify(day(2, board(1))));
+test.each([
+  ['a day', day(1), 200],
+  ['a refusal', { error: 'signed_out' }, 401],
+])(
+  '%s asked for before another tab signed someone else in is not theirs',
+  async (_, said, status) => {
+    await openAs(1);
+    await open();
+    const early = asked('/today');
+    const other = await openAs(2);
+    await early.answer(said, status);
+    expect(theirs()).toBe(2);
+    expect(page.cookie).toBe('signed-in=1');
+    await asked('/today').answer(day(2, board(1)));
+    expect(kept.get('today')).toBe(JSON.stringify(day(2, board(1))));
+    // The other tab, asking as itself, is left alone.
+    void failure(other.askAs('/players'));
+    expect(asked('/players').by).toBe('2');
+  },
+);
+
+test('a day asked for before a player changed isn’t shown after', async () => {
+  const site = await openAs(1);
+  site.reload();
+  const older = asked('/today');
+  site.change({ role: 'player' });
+  await older.answer(day(1));
+  expect(kept.get('today')).toContain('"role":"player"');
+  await asked('/today').answer({ ...day(1), me: { ...player(1), role: 'player' } });
+  expect(kept.get('today')).toContain('"role":"player"');
 });
 
 test('an answer that comes once someone else is signed in is nobody’s', async () => {

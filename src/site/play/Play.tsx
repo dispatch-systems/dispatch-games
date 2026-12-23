@@ -20,18 +20,18 @@ const BEHIND = ['moved', 'no_game_today'];
 
 /** A game's page. */
 export function Play({ id }: { id: string }) {
-  const { games, me } = useToday();
-  const board = games[id];
+  const board = useToday().games[id];
   const game = GAMES.find((each) => each.id === id)!;
   // It may be hidden, or have nothing to draw a day from.
   if (!board) return <Elsewhere to="/" />;
-  // A new day is a new game, and so is someone else's.
-  return <Day key={`${whose(me)} ${board.day}`} game={game} board={board} by={whose(me)!} />;
+  // A new day is a new game.
+  return <Day key={board.day} game={game} board={board} />;
 }
 
 type Open = 'guide' | 'statistics' | 'share';
 
-function Day({ game, board, by }: { game: Game; board: Board; by: string }) {
+function Day({ game, board }: { game: Game; board: Board }) {
+  const by = whose(useToday().me);
   const { id, name } = game;
   const screens = use(screensOf(id));
   const { Play, Review, HowToPlay } = screens;
@@ -68,7 +68,7 @@ function Day({ game, board, by }: { game: Game; board: Board; by: string }) {
       // is says. One that is over goes on to what it came to. Another tab may also have signed
       // someone else in, whose move it isn't.
       const now = await load().catch((): Today | undefined => undefined);
-      const found = whose(now?.me) === by ? now!.games[id] : undefined;
+      const found = now && whose(now.me) === by ? now.games[id] : undefined;
       if (found?.day === day && found.turn > turn) next = found;
       // It never got there, and now it may.
       else if (found?.day === day && !isAgain) return send(move, said, true);

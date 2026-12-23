@@ -3,7 +3,7 @@ import type { Board, Dsp, Leaderboard, Moved, Player, Today } from '../api.ts';
 import { forget, forgetOwn, same, tell } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { early } from './early.ts';
-import { forgetSignIn, isSignedIn, keep, recall } from './kept.ts';
+import { forgetSignIn, isSignedIn, keep, lastShown, recall } from './kept.ts';
 import { go } from './route.tsx';
 
 /** Who is here. Nobody knows until the API has said, and `failed` is that it couldn't. */
@@ -28,7 +28,7 @@ let reads = 0;
 let outdated = 0;
 /** The build of the site this is, by the address of its first script. */
 let build: string;
-/** Whose day the browser had when this page last kept one. */
+/** Who was last shown in the browser when this page last showed someone. */
 let left: string | undefined;
 const watching = new Set<() => void>();
 
@@ -36,7 +36,6 @@ const watching = new Set<() => void>();
 export const whose = (me?: Player) => me && `${me.id} ${me.dsp.id}`;
 const shown = () =>
   session.is === 'player' ? session.today.me : session.is === 'removed' ? session.me : undefined;
-const keptBy = () => whose(recall<Today>('today')?.me);
 const boardOf = (today?: Today): Board | undefined => today && Object.values(today.games)[0];
 
 function set(next: Session) {
@@ -54,8 +53,9 @@ function set(next: Session) {
     keep('build', build);
     keep('dsp', dspOf(next.today.me));
   } else if (next.is !== 'unknown') keep('today', undefined);
+  if (next.is !== 'unknown') keep('shown', whose(shown()));
   if (next.is === 'nobody') forgetSignIn();
-  left = keptBy();
+  left = lastShown();
   for (const changed of watching) changed();
 }
 const dspOf = ({ dsp: { code, name, station } }: Player): Dsp => ({ code, name, station });
@@ -111,10 +111,11 @@ function notice({ code, more }: Refusal) {
 export const askAs = <Answer = object>(path: string, sent?: object) =>
   noticing(ask<Answer>(path, sent, shown()?.id));
 
-/** Reads the day again, and says how it is. */
-export async function load(asking = ask<Today>('/today')): Promise<Today> {
+/** Reads the day again, and says how it is. `by` is who was shown in the browser as it was asked
+ * for: another tab may sign someone else in before the answer is here. */
+export async function load(asking = ask<Today>('/today'), by = lastShown()): Promise<Today> {
   const read = ++reads;
-  const isNews = () => read > outdated;
+  const isNews = () => read > outdated && lastShown() === by;
   try {
     const today = await noticing(asking, isNews);
     outdated = read;
@@ -152,16 +153,12 @@ export function begin(by: string) {
   if (!isSignedIn()) return set({ is: 'nobody' });
   const today = recall<Today>('today');
   if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });
-  const asking = early?.then(
-    // Another tab may have signed someone else in since.
-    (day) => (today && whose(today.me) !== whose(day.me) ? ask<Today>('/today') : day),
-    (failure) => {
-      if (failure instanceof Refusal) throw failure;
-      // A slow line may have had no room for it beside the site.
-      return ask<Today>('/today');
-    },
-  );
-  load(asking).catch(() => undefined);
+  // A slow line may have had no room for it beside the site.
+  const asking = early?.asked.catch((failure) => {
+    if (failure instanceof Refusal) throw failure;
+    return ask<Today>('/today');
+  });
+  load(asking, early?.by).catch(() => undefined);
 }
 
 /** Takes in what a move changed, unless the day or its board has gone on since. */
@@ -176,8 +173,9 @@ export function take(game: string, { board, team }: Moved) {
   set({ is: 'player', today: { ...today, games, team: team ?? today.team } });
 }
 
-/** Changes what is shown of who is signed in, before the API has it. */
+/** Changes what is shown of who is signed in, once the API has. */
 export function change(me: Partial<Player>) {
+  outdated = reads;
   if (session.is === 'player')
     set({ is: 'player', today: { ...session.today, me: { ...session.today.me, ...me } } });
 }
@@ -220,7 +218,7 @@ export function keepUp() {
     next();
     if (document.hidden) return;
     // Another tab may have signed in, or out.
-    const other = keptBy() !== left;
+    const other = lastShown() !== left;
     const day = session.is === 'player' && boardOf(session.today);
     const over = day && day.resetsAt <= Date.now();
     const old = session.is === 'player' && Date.now() - loaded > STALE;

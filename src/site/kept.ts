@@ -19,6 +19,9 @@ export function keep(name: string, value: unknown) {
   }
 }
 
+/** Who was last shown in this browser, in any of its tabs. */
+export const lastShown = () => recall<string>('shown');
+
 /** Whether someone may be signed in here. The API's cookie says so, as a browser can forget what a
  * page has it remember long before it forgets that. */
 export const isSignedIn = () => document.cookie.includes('signed-in=');
