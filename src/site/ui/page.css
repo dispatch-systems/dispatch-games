@@ -1,3 +1,8 @@
+/* What the keyboard goes to isn't left under the bar, nor a phone's tabs. */
+html {
+  scroll-padding-top: 76px;
+}
+
 .bar {
   position: sticky;
   z-index: 2;
@@ -98,6 +103,10 @@
 }
 
 @media (max-width: 720px) {
+  html {
+    scroll-padding: 58px 0 72px;
+  }
+
   .bar {
     height: 58px;
     padding: 0 18px;
