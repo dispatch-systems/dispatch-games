@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from 'react';
+import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Playing } from '../screens.ts';
 import { Beside, Scored } from '../shared/Beside.tsx';
 import { Progress } from '../shared/Progress.tsx';
@@ -9,16 +9,25 @@ import { away, Map, Pin, WHOLE } from './Map.tsx';
 import type { Spot } from './place.ts';
 import type { PinCityBoard } from './server.ts';
 
-/** Where on the map the pointer is, or the nearest edge when it is beyond it. */
-function spotAt({ currentTarget, clientX, clientY }: PointerEvent): Spot {
+const [LEFT, TOP, ACROSS, DOWN] = WHOLE;
+/** A spot, or the nearest on the map's edge when it is beyond it. */
+const within = (x: number, y: number): Spot => [
+  Math.round(Math.min(LEFT + ACROSS, Math.max(LEFT, x))),
+  Math.round(Math.min(TOP + DOWN, Math.max(TOP, y))),
+];
+/** Where on the map the pointer is. */
+function spotAt({ currentTarget, clientX, clientY }: PointerEvent) {
   const box = currentTarget.getBoundingClientRect();
-  const [left, top, across, down] = WHOLE;
-  const along = (part: number) => Math.min(1, Math.max(0, part));
-  return [
-    Math.round(left + across * along((clientX - box.left) / box.width)),
-    Math.round(top + down * along((clientY - box.top) / box.height)),
-  ];
+  const [x, y] = [(clientX - box.left) / box.width, (clientY - box.top) / box.height];
+  return within(LEFT + ACROSS * x, TOP + DOWN * y);
 }
+/** Which way each key moves the pin. */
+const WAYS: Record<string, Spot> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 export function Play({ board, send, finish }: Playing<PinCityBoard>) {
   const { ask, rounds, result } = board;
@@ -27,7 +36,12 @@ export function Play({ board, send, finish }: Playing<PinCityBoard>) {
   const [placed, setPlaced] = useState<{ at: number; spot: Spot }>();
   const pin = placed?.at === at ? placed.spot : undefined;
   /** The pointer moving the pin, and where over the map its lens goes if it is a finger. */
-  const [held, setHeld] = useState<{ pointer: number; lens?: { x: number; y: number } }>();
+  const [holding, setHolding] = useState<{
+    at: number;
+    pointer: number;
+    lens?: { x: number; y: number };
+  }>();
+  const held = holding?.at === at ? holding : undefined;
 
   function hold(event: PointerEvent) {
     const { pointerId: pointer, pointerType, clientX, clientY, currentTarget } = event;
@@ -35,12 +49,21 @@ export function Play({ board, send, finish }: Playing<PinCityBoard>) {
     const room = currentTarget.closest('.beside')!.getBoundingClientRect();
     const over = lensAt(clientX, clientY, room);
     const lens = pointerType === 'touch' && { x: over.x - map.left, y: over.y - map.top };
-    setHeld({ pointer, lens: lens || undefined });
+    setHolding({ at, pointer, lens: lens || undefined });
     setPlaced({ at, spot: spotAt(event) });
   }
   const drop = ({ pointerId }: PointerEvent) => {
-    if (held?.pointer === pointerId) setHeld(undefined);
+    if (held?.pointer === pointerId) setHolding(undefined);
   };
+  /** Moves the pin by a key from where it is, or from the middle of the map: less with Shift. */
+  function step(event: KeyboardEvent) {
+    const way = WAYS[event.key];
+    if (!way || last || busy || held) return;
+    event.preventDefault();
+    const [x, y] = pin ?? [LEFT + ACROSS / 2, TOP + DOWN / 2];
+    const far = event.shiftKey ? 15 : 90;
+    setPlaced({ at, spot: within(x + far * way[0], y + far * way[1]) });
+  }
 
   const title = last ? `${last.city}, ${last.state}` : `Where’s ${ask}?`;
   return (
@@ -59,8 +82,10 @@ export function Play({ board, send, finish }: Playing<PinCityBoard>) {
         board={
           <Map
             key={at}
-            role="img"
+            role={last ? 'img' : 'application'}
             aria-label={title}
+            tabIndex={last ? undefined : 0}
+            onKeyDown={step}
             data-open={!last}
             rounds={last && [last]}
             onPointerDown={(event) => {
@@ -94,7 +119,8 @@ export function Play({ board, send, finish }: Playing<PinCityBoard>) {
             className="btn"
             data-ready={!!pin}
             disabled={!pin}
-            onClick={() => void guess('pin', { pin })}
+            // Not while a finger still has it.
+            onClick={() => !held && void guess('pin', { pin })}
           >
             Lock in
           </button>

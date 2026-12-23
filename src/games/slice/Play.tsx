@@ -9,7 +9,7 @@ import { ROUNDS, score, smaller, type Line } from './cut.ts';
 import { cutOff, percent } from './pieces.ts';
 import type { SliceBoard, SliceRound } from './server.ts';
 
-export function Play({ board, send, finish }: Playing<SliceBoard>) {
+export function Play({ board, send, finish, covered }: Playing<SliceBoard>) {
   const { at, last, busy, guess, next } = useRounds<SliceBoard>({ board, send, finish });
   // A cut shows what it scores at once, before its answer comes.
   const [made, setMade] = useState<{ at: number; round: SliceRound }>();
@@ -40,7 +40,9 @@ export function Play({ board, send, finish }: Playing<SliceBoard>) {
           />
         }
         ask={ask}
-        board={<Board key={at} name={ask} shape={shape} round={cut} slice={slice} />}
+        board={
+          <Board key={at} name={ask} shape={shape} round={cut} slice={slice} covered={covered} />
+        }
       >
         <Balance goal={goal} share={cut && cutOff(cut)} />
         {cut && (

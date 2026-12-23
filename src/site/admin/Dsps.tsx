@@ -1,10 +1,9 @@
 import { Pencil, Users, X, Check } from 'lucide-react';
 import { useState } from 'react';
 import type { AdminDsp, Mate, Overview } from '../../api.ts';
-import { tell } from '../answers.ts';
-import { useAsked } from '../asked.ts';
+import { ask } from '../ask.ts';
+import { showAs, useAsked } from '../asked.ts';
 import { many } from '../say.ts';
-import { askAs } from '../session.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { NewUsername, ResetLink } from './Player.tsx';
@@ -21,11 +20,9 @@ export const waitingOf = ({ dsps }: Overview) =>
 
 export function Dsps({ all, again }: Looked) {
   const [open, setOpen] = useState<AdminDsp>();
-  /** Shows a DSP as it will be, while the API is told. */
   const answer = (dsp: AdminDsp, changes: Partial<AdminDsp>, what: string, sent: object) => {
     const dsps = all.dsps.map((each) => (each === dsp ? { ...each, ...changes } : each));
-    tell('/admin', { ...all, dsps });
-    askAs(`/admin/dsps/${dsp.id}/${what}`, sent).then(again, again);
+    showAs('/admin', { ...all, dsps }, () => ask(`/admin/dsps/${dsp.id}/${what}`, sent));
   };
   const waiting = waitingOf(all);
   return (
@@ -128,7 +125,7 @@ function ManageDsp({
         <Form
           action="Save"
           send={async (said) => {
-            await askAs(`/admin/dsps/${dsp.id}/code`, said);
+            await ask(`/admin/dsps/${dsp.id}/code`, said);
             again();
             close();
           }}

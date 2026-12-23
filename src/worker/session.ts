@@ -3,6 +3,8 @@ import { Fault } from './fault.ts';
 import { digest, token } from './tokens.ts';
 
 const COOKIE = '__Host-session';
+/** Tells the site's own pages that someone may be signed in, as they can't read the other. */
+const SIGN = 'signed-in';
 const DAY = 86_400_000;
 /** The longest a browser keeps a cookie, in days. */
 const LASTS = 400;
@@ -12,9 +14,13 @@ const RENEW = 30 * DAY;
 /** A cookie for a browser to hold for some seconds. */
 export const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
-const kept = (value: string) => cookie(COOKIE, value, (LASTS * DAY) / 1000);
-/** Ends the browser's own copy. */
-export const NO_COOKIE = cookie(COOKIE, '', 0);
+const both = (value: string, sign: string, seconds: number) => [
+  cookie(COOKIE, value, seconds),
+  `${SIGN}=${sign}; Path=/; Max-Age=${seconds}; Secure; SameSite=Lax`,
+];
+const kept = (value: string) => both(value, '1', (LASTS * DAY) / 1000);
+/** Ends the browser's own copies. */
+export const NO_COOKIES = both('', '', 0);
 
 /** What a request's browser holds by a name. */
 export function held(request: Request, name: string) {
@@ -28,7 +34,7 @@ export interface Known {
   password: string;
 }
 
-/** Signs a player in, and gives the cookie that keeps them so. A password changed since they were
+/** Signs a player in, and gives the cookies that keep them so. A password changed since they were
  * known signs everyone out, so it keeps them out too. */
 export async function signIn(db: D1Database, { id, password }: Known, now: number) {
   const value = token();
@@ -43,7 +49,7 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
   return kept(value);
 }
 
-/** Who sent the request, and the cookie to renew theirs with when that is due. */
+/** Who sent the request, and the cookies to renew theirs with when that is due. */
 export async function signedIn(db: D1Database, request: Request, now: number) {
   const value = held(request, COOKIE);
   if (!value) throw new Fault('signed_out', 401);
@@ -67,6 +73,9 @@ export async function signedIn(db: D1Database, request: Request, now: number) {
   const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
   const dsp = { id, code, name, station, verified: !!verified };
   const player: Player = { ...rest, removed: !!removed, dsp };
+  // A page says whose it is, as another of the browser's may have signed someone else in since.
+  const meant = request.headers.get('x-player');
+  if (meant && Number(meant) !== player.id) throw new Fault('other_player', 409);
   if (renewed > now - RENEW) return { player };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();
   return { player, renew: kept(value) };

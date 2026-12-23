@@ -257,7 +257,7 @@ test('a sign-in in use lasts, and is renewed once a month at most', async () => 
   expect(await renewed()).toContain('Max-Age=34560000');
   expect(await renewed()).toBeNull();
   at('2031-02-20');
-  expect(await renewed()).toContain(player.cookie);
+  expect(await renewed()).toContain(player.cookie.split(';')[0]);
   at('2032-06-20');
   expect((await player.fetch('/api/today')).status).toBe(401);
 });

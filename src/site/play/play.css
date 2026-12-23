@@ -177,3 +177,15 @@
     width: 42px;
   }
 }
+
+/* The smallest phones, which the longest name leaves no room beside it on. */
+@media (max-width: 370px) {
+  .play > header h1 {
+    font-size: 21px;
+  }
+
+  .play > header > .btn,
+  .play > header > div .btn {
+    width: 34px;
+  }
+}

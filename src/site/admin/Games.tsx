@@ -1,18 +1,17 @@
+import type { Overview } from '../../api.ts';
 import { GAMES } from '../../games/index.ts';
-import { tell } from '../answers.ts';
+import { ask } from '../ask.ts';
+import { showAs } from '../asked.ts';
 import { many, num } from '../say.ts';
-import { askAs } from '../session.ts';
-import type { Looked } from './Dsps.tsx';
 
 /** Fewer days left than this are few. */
 const FEW = 30;
 
 /** Every game: whether it is shown, how many played it today, and how long its list lasts. */
-export function Games({ all, again }: Looked) {
+export function Games({ all }: { all: Overview }) {
   const show = (game: string, shown: boolean) => {
     const games = all.games.map((each) => (each.game === game ? { ...each, shown } : each));
-    tell('/admin', { ...all, games });
-    askAs(`/admin/games/${game}`, { shown }).then(again, again);
+    showAs('/admin', { ...all, games }, () => ask(`/admin/games/${game}`, { shown }));
   };
   return (
     <ul className="list">

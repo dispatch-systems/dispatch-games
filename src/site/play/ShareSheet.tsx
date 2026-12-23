@@ -37,10 +37,10 @@ export function ShareSheet({
     };
   }, [draw, game]);
 
-  const save = () => {
+  const save = (picture: File) => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(picture!);
-    link.download = picture!.name;
+    link.href = URL.createObjectURL(picture);
+    link.download = picture.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
@@ -75,6 +75,7 @@ export function ShareSheet({
             <button
               type="button"
               className="btn second"
+              disabled={!picture}
               onClick={doing('picture', () =>
                 navigator.clipboard.write([new ClipboardItem({ [TYPE]: picture! })]),
               )}
@@ -93,7 +94,12 @@ export function ShareSheet({
           </button>
         </div>
         {draw && (
-          <button type="button" className="btn second" onClick={save}>
+          <button
+            type="button"
+            className="btn second"
+            disabled={!picture}
+            onClick={() => save(picture!)}
+          >
             <Download size={18} />
             Save picture
           </button>

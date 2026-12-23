@@ -2,6 +2,7 @@ import { Crown, KeyRound, Pencil, Shield, UserX } from 'lucide-react';
 import { useState } from 'react';
 import type { Mate, Players } from '../../../api.ts';
 import { lastAnswer, tell } from '../../answers.ts';
+import { showAs } from '../../asked.ts';
 import { askAs, change, useToday } from '../../session.ts';
 import { Field, Form } from '../../ui/Form.tsx';
 import { Share } from '../../ui/Invite.tsx';
@@ -19,14 +20,17 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
     setLink(`${location.origin}/r/${token}`);
   };
 
-  /** Shows someone as they now are, or without them. */
-  const show = (changes: Partial<Mate> | null, others?: Partial<Mate>) => {
+  /** Everyone with someone as they now are, or without them. */
+  const having = (changes: Partial<Mate> | null, others?: Partial<Mate>): Players => {
     const everyone = lastAnswer('/players')!.answer as Players;
     const players = everyone.players.flatMap((each) => {
       if (each.id !== id) return [others && each.id === me.id ? { ...each, ...others } : each];
       return changes ? [{ ...each, ...changes }] : [];
     });
-    tell('/players', { ...everyone, players });
+    return { ...everyone, players };
+  };
+  const show = (...now: Parameters<typeof having>) => {
+    tell('/players', having(...now));
     close();
   };
 
@@ -108,8 +112,8 @@ export function Manage({ mate, close }: { mate: Mate; close: () => void }) {
             <button
               type="button"
               onClick={() => {
-                show({ role });
-                ask('role', { role }).catch(() => show({ role: mate.role }));
+                showAs('/players', having({ role }), () => ask('role', { role }));
+                close();
               }}
             >
               <Shield size={20} />

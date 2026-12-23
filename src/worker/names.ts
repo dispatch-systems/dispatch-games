@@ -70,7 +70,7 @@ export const email = (from: Said) =>
 
 export function code(from: Said) {
   const value = said(from, 'code', /^[a-z0-9]{2,16}$/i).toUpperCase();
-  if (TAKEN.has(value.toLowerCase())) throw new Fault('code_taken', 409);
+  if (TAKEN.has(value.toLowerCase())) throw new Fault('bad_code', 422);
   return value;
 }
 

@@ -55,7 +55,7 @@ export default function Players() {
           )}
         </div>
       </div>
-      {failed && !answer && <Retry again={again} />}
+      {failed && <Retry again={again} />}
       {answer && (
         <>
           <h2>{many(answer.players.length, 'player')}</h2>

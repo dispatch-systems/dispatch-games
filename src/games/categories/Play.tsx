@@ -1,6 +1,7 @@
 import { Check, Shuffle } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Refusal } from '../../site/ask.ts';
 import { shuffled } from '../chance.ts';
 import type { Playing } from '../screens.ts';
 import { useEnd } from '../shared/useEnd.ts';
@@ -19,7 +20,8 @@ export function Play({ board, send, finish, contrast }: Playing<CategoriesBoard>
   const [order, setOrder] = useState(() => tiles.map((_, tile) => tile));
   const [selected, setSelected] = useState<number[]>([]);
   const [said, setSaid] = useState<string>();
-  const [missed, setMissed] = useState(false);
+  /** The tiles of a guess that found nothing. */
+  const [missed, setMissed] = useState<number[]>([]);
   /** The groups from here on are found on this page, and come in as they are. */
   const [first, setFirst] = useState(groups.length);
   const grid = useRef<HTMLDivElement>(null);
@@ -32,7 +34,7 @@ export function Play({ board, send, finish, contrast }: Playing<CategoriesBoard>
   function change(tiles: number[]) {
     if (over) return;
     setSaid(tiles.length > GROUPS ? 'Four at a time' : undefined);
-    setMissed(false);
+    setMissed([]);
     if (tiles.length <= GROUPS) setSelected(tiles);
   }
   async function submit() {
@@ -41,16 +43,21 @@ export function Play({ board, send, finish, contrast }: Playing<CategoriesBoard>
     setHeld(board);
     setFirst(groups.length);
     setSaid(undefined);
-    setMissed(false);
+    setMissed([]);
     let back = () => {};
     try {
       const next = await send('guess', { tiles: picked });
-      if (next && next.mistakes > mistakes) {
-        setSaid(next.oneAway ? 'One away!' : 'Not a group');
-        setMissed(true);
-      } else if (next) back = await gather(grid.current!, picked);
-    } catch {
-      setSaid('Already guessed');
+      const isIt = (tiles?: number[] | null) => !!tiles?.every((tile) => picked.includes(tile));
+      // Another tab may have guessed something else.
+      if (next?.groups.some(({ solved, tiles }) => solved && isIt(tiles)))
+        back = await gather(grid.current!, picked);
+      else if (isIt(next?.lastGuess)) {
+        setSaid(next!.oneAway ? 'One away!' : 'Not a group');
+        setMissed(picked);
+      }
+    } catch (failure) {
+      if (failure instanceof Refusal && failure.code === 'already_tried')
+        setSaid('Already guessed');
     }
     // The tiles are where they moved to once the group is in its row.
     flushSync(() => setHeld(undefined));
@@ -86,7 +93,7 @@ export function Play({ board, send, finish, contrast }: Playing<CategoriesBoard>
               <button
                 key={tile}
                 type="button"
-                className={on && missed ? 'missed' : undefined}
+                className={missed.includes(tile) ? 'missed' : undefined}
                 data-tile={tile}
                 aria-pressed={on}
                 style={{ '--wide': tileWidth(tiles[tile]!) }}
@@ -109,7 +116,11 @@ export function Play({ board, send, finish, contrast }: Playing<CategoriesBoard>
           </span>
         </p>
         <div className="actions" inert={over}>
-          <button type="button" className="btn second" onClick={() => setOrder(shuffled(order))}>
+          <button
+            type="button"
+            className="btn second"
+            onClick={() => !held && setOrder(shuffled(order))}
+          >
             <Shuffle size={18} />
             Shuffle
           </button>

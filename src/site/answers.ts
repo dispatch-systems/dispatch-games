@@ -1,4 +1,4 @@
-/** What the API last answered whoever is signed in. */
+/** What the API last answered. */
 interface Last {
   answer?: unknown;
   at: number;
@@ -26,7 +26,14 @@ export const tell = (path: string, answer: unknown) => set(path, { answer, at: D
 export const tellFailed = (path: string, failed: string) =>
   set(path, { at: 0, ...answers.get(path), failed });
 
-/** Forgets every answer whose address starts so, once it may have changed or is someone else's. */
-export function forget(start = '') {
-  for (const path of answers.keys()) if (path.startsWith(start)) answers.delete(path);
+function drop(which: (path: string) => boolean) {
+  for (const path of answers.keys()) if (which(path)) answers.delete(path);
+  for (const changed of watching) changed();
 }
+/** Forgets every answer whose address starts so, once it may have changed. */
+export const forget = (start: string) => drop((path) => path.startsWith(start));
+/** Whether an answer is a player's own. An invite's and a reset link's are anyone's, and the
+ * platform owner signs in apart from the players. */
+export const isOwn = (path: string) => !/^\/(dsps|resets|admin)\b/.test(path);
+/** Forgets those, once someone else is here. */
+export const forgetOwn = () => drop(isOwn);

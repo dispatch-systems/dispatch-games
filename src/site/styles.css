@@ -149,6 +149,10 @@ i {
   translate: 0 1px;
 }
 
+.btn:disabled {
+  opacity: 0.5;
+}
+
 .link {
   min-height: 40px;
   color: var(--accent);

@@ -11,7 +11,10 @@ export const inviteTo = (dsp: { code: string }, invite: string) =>
   `${location.origin}/${dsp.code.toLowerCase()}/${invite}`;
 
 /** The end of the DSP's invite link, once it is known. */
-export const useInvite = () => useAsked<Players>('/players', 60_000).answer?.invite;
+export function useInvite() {
+  const { answer, ...asked } = useAsked<Players>('/players', 60_000);
+  return { invite: answer?.invite, ...asked };
+}
 
 export const Qr = ({ of }: { of: string }) => (
   <img

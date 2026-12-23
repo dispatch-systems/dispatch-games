@@ -12,13 +12,21 @@ export class Refusal extends Error {
 
 const WAIT = 15_000;
 
-/** Asks the API for what is at `path`, or sends it something. */
-export async function ask<Answer = object>(path: string, sent?: object): Promise<Answer> {
+/** Asks the API for what is at `path`, or sends it something. Meant for the player `by`, it is
+ * refused where someone else is signed in. */
+export async function ask<Answer = object>(
+  path: string,
+  sent?: object,
+  by?: number,
+): Promise<Answer> {
   const response = await fetch(`/api${path}`, {
     ...(sent && { method: 'POST', body: JSON.stringify(sent) }),
+    ...(by && { headers: { 'x-player': String(by) } }),
     signal: AbortSignal.timeout(WAIT),
   });
   const answer = (await response.json()) as Record<string, unknown>;
+  // The API's own failure says as little as none: what was sent may have been done.
+  if (answer.error === 'internal') throw new Error('internal');
   if (!response.ok) throw new Refusal(String(answer.error), answer);
   return answer as Answer;
 }

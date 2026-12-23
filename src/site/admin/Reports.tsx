@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Report } from '../../api.ts';
 import { GAMES } from '../../games/index.ts';
-import { tell } from '../answers.ts';
-import { askAs } from '../session.ts';
+import { ask } from '../ask.ts';
+import { showAs } from '../asked.ts';
 import type { Looked } from './Dsps.tsx';
 import { NewUsername } from './Player.tsx';
 
@@ -17,8 +17,8 @@ function about({ kind, detail, days }: Report) {
 export function Reports({ all, again }: Looked) {
   const [renaming, setRenaming] = useState<Report>();
   const settle = (report: Report, remove = false) => {
-    tell('/admin', { ...all, reports: all.reports.filter((each) => each !== report) });
-    askAs(`/admin/reports/${report.id}`, { remove }).then(again, again);
+    const reports = all.reports.filter((each) => each !== report);
+    showAs('/admin', { ...all, reports }, () => ask(`/admin/reports/${report.id}`, { remove }));
   };
   if (!all.reports.length) return <p className="dim">No reports</p>;
   return (

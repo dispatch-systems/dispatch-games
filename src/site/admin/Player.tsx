@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { askAs } from '../session.ts';
+import { ask } from '../ask.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { Share } from '../ui/Invite.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -15,7 +15,7 @@ export const NewUsername = ({ id, username, close, done }: One & { done: () => v
     <Form
       action="Save"
       send={async (said) => {
-        await askAs(`/admin/players/${id}/username`, said);
+        await ask(`/admin/players/${id}/username`, said);
         done();
         close();
       }}
@@ -35,7 +35,7 @@ export function ResetLink({ id, username, close }: One) {
         <Form
           action="Make a reset link"
           send={async () => {
-            const { token } = await askAs<{ token: string }>(`/admin/players/${id}/reset`, {});
+            const { token } = await ask<{ token: string }>(`/admin/players/${id}/reset`, {});
             setLink(`${location.origin}/r/${token}`);
           }}
         />

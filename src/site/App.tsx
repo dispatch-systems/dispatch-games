@@ -1,4 +1,4 @@
-import { lazy, useEffect, type ComponentType } from 'react';
+import { Fragment, lazy, useEffect, type ComponentType } from 'react';
 import { addressOf, GAMES } from '../games/index.ts';
 import { Play } from './play/Play.tsx';
 import { screensOf } from './play/screens.ts';
@@ -11,7 +11,7 @@ import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { Forgot } from './pages/Forgot.tsx';
 import { Elsewhere, usePath } from './route.tsx';
-import { load, useSession } from './session.ts';
+import { reload, useSession, whose } from './session.ts';
 import { Unreachable } from './ui/Unreachable.tsx';
 
 /** Pages that few open first, each loaded on its own once the first is up. */
@@ -54,7 +54,7 @@ export function App() {
   if (first === 'claim') return <Claim />;
   if (first === 'r' && second) return <Reset key={second} token={second} />;
   if (second) return <Join key={second} code={first} invite={second} />;
-  if (session.is === 'unknown') return session.failed && <Unreachable again={again} />;
+  if (session.is === 'unknown') return session.failed && <Unreachable again={reload} />;
   if (session.is === 'removed') return <Removed me={session.me} />;
   if (session.is === 'nobody') {
     if (!first) return <Front />;
@@ -64,9 +64,11 @@ export function App() {
     return <SignIn key={first} code={own ? undefined : first} />;
   }
   const game = gameAt(first);
-  if (game) return <Play key={game.id} id={game.id} />;
   const Page = PAGES[first];
-  return Page ? <Page /> : <Elsewhere to="/" />;
+  return (
+    // Nothing on a page is left there for someone else.
+    <Fragment key={whose(session.today.me)}>
+      {game ? <Play key={game.id} id={game.id} /> : Page ? <Page /> : <Elsewhere to="/" />}
+    </Fragment>
+  );
 }
-
-const again = () => void load().catch(() => undefined);

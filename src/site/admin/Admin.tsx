@@ -5,7 +5,7 @@ import { ask } from '../ask.ts';
 import { useAsked } from '../asked.ts';
 import { Bar, Tab } from '../ui/Page.tsx';
 import { Solo } from '../ui/Solo.tsx';
-import { Unreachable } from '../ui/Unreachable.tsx';
+import { Retry, Unreachable } from '../ui/Unreachable.tsx';
 import { Dsps, waitingOf } from './Dsps.tsx';
 import { Games } from './Games.tsx';
 import { Reports } from './Reports.tsx';
@@ -64,8 +64,9 @@ function Opened() {
       </Bar>
       <main className="admin">
         <h1>{at}</h1>
+        {failed && <Retry again={again} />}
         {at === 'DSPs' && <Dsps all={all} again={again} />}
-        {at === 'Games' && <Games all={all} again={again} />}
+        {at === 'Games' && <Games all={all} />}
         {at === 'Reports' && <Reports all={all} again={again} />}
       </main>
     </div>

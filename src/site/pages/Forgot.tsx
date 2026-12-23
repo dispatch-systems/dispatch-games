@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { ask } from '../ask.ts';
 import { go, Link } from '../route.tsx';
-import { load } from '../session.ts';
+import { enter } from '../session.ts';
 import { EmailCode, type Proven } from '../ui/EmailCode.tsx';
 import { Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
@@ -61,7 +61,7 @@ function NewPassword({ proven: { pass, dsps } }: { proven: Proven }) {
         action="Save"
         send={async (said) => {
           await ask('/email/reset', { pass, code: dsp.code, password: said.password });
-          await load();
+          await enter();
           go('/', { instead: true });
         }}
       >

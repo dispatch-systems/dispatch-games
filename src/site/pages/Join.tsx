@@ -3,7 +3,7 @@ import type { Dsp, Player } from '../../api.ts';
 import { ask, Refusal } from '../ask.ts';
 import { useAsked } from '../asked.ts';
 import { Elsewhere, go, Link } from '../route.tsx';
-import { askAs, load, useSession } from '../session.ts';
+import { askAs, enter, load, reload, useSession } from '../session.ts';
 import { Account, Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
 import { Unreachable } from '../ui/Unreachable.tsx';
@@ -21,10 +21,10 @@ export function Join(invited: Invited) {
   const { answer: dsp, failed, again } = useAsked<Dsp>(addressOf(invited), 60_000);
 
   if (!dsp) {
-    if (failed === 'unreachable') return <Unreachable again={again} />;
-    return failed ? <Ended /> : null;
+    if (failed === 'no_invite' || failed === 'no_dsp') return <Ended />;
+    return failed ? <Unreachable again={again} /> : null;
   }
-  if (session.is === 'unknown') return null;
+  if (session.is === 'unknown') return session.failed && <Unreachable again={reload} />;
   if (session.is === 'nobody')
     return known ? (
       <SignIn back={() => setKnown(false)} />
@@ -47,7 +47,7 @@ function New({ dsp, invited, known }: { dsp: Dsp; invited: Invited; known: () =>
         action="Join"
         send={async (said) => {
           await ask('/join', { ...invited, ...said });
-          await load();
+          await enter();
         }}
       >
         <Account />

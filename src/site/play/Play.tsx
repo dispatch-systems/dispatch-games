@@ -58,12 +58,11 @@ function Day({ game, board }: { game: Game; board: Board }) {
     } catch (failure) {
       if (failure instanceof Refusal && !BEHIND.includes(failure.code)) throw failure;
       // It may have been kept with its answer lost, or another tab be ahead: the day as it now
-      // is says.
+      // is says. One that is over goes on to what it came to.
       const now = await load().catch((): Today | undefined => undefined);
       const found = now?.games[id];
       if (found?.day === day && found.turn > turn) next = found;
       else setUnsent(true);
-      if (next?.result) setSeeing(true);
     }
     return next;
   }

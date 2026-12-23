@@ -12,17 +12,33 @@ export function SignIn({ code, back = '/' }: { code?: string; back?: string | ((
     const last = lastDsp();
     return !code || code.toUpperCase() === last?.code ? last : undefined;
   });
-  const unknown = code && !dsp;
+  // The code to look up, until they give one themselves.
+  const [given, setGiven] = useState(dsp ? undefined : code);
   useEffect(() => {
-    if (unknown) ask<Dsp>(`/dsps/${encodeURIComponent(code)}`).then(setDsp, () => undefined);
-  }, [unknown, code]);
+    if (!given) return;
+    let wanted = true;
+    ask<Dsp>(`/dsps/${encodeURIComponent(given)}`).then(
+      (found) => wanted && setDsp(found),
+      () => undefined,
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [given]);
 
   return (
     <Solo back={back}>
       <h1>Sign in</h1>
       {dsp && (
         <DspChip dsp={dsp}>
-          <button type="button" className="link" onClick={() => setDsp(undefined)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setGiven(undefined);
+              setDsp(undefined);
+            }}
+          >
             Change
           </button>
         </DspChip>
@@ -38,7 +54,8 @@ export function SignIn({ code, back = '/' }: { code?: string; back?: string | ((
           <Field
             label="DSP short code"
             name="code"
-            defaultValue={code}
+            defaultValue={given}
+            onInput={() => setGiven(undefined)}
             className="upper"
             maxLength={16}
             autoCapitalize="characters"

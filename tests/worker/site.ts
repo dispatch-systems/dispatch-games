@@ -51,8 +51,8 @@ export class Browser {
     const headers = { cookie: this.cookie, origin: ORIGIN, ...(init.headers as object) };
     const request = new Request(ORIGIN + path, { ...init, headers });
     const response = await worker.fetch(request as never, testEnv);
-    const cookie = response.headers.get('set-cookie');
-    if (cookie) this.cookie = cookie.split(';')[0]!;
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length) this.cookie = cookies.map((each) => each.split(';')[0]!).join('; ');
     return response;
   }
   /** What a request is answered, and its status. */
@@ -98,7 +98,8 @@ export async function makePlayer(
     .run();
   const browser = new Browser();
   browser.id = meta.last_row_id;
-  browser.cookie = (await signIn(DB, { id: browser.id, password: '' }, Date.now())).split(';')[0]!;
+  const [cookie] = await signIn(DB, { id: browser.id, password: '' }, Date.now());
+  browser.cookie = cookie!.split(';')[0]!;
   return browser;
 }
 

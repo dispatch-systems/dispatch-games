@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Elsewhere, Link } from '../route.tsx';
 import { useToday } from '../session.ts';
 import { inviteTo, Qr, useInvite } from '../ui/Invite.tsx';
+import { Retry } from '../ui/Unreachable.tsx';
 import { daily } from './Home.tsx';
 import './poster.css';
 
@@ -10,7 +11,7 @@ import './poster.css';
 export default function Poster() {
   const today = useToday();
   const { dsp, role } = today.me;
-  const invite = useInvite();
+  const { invite, failed, again } = useInvite();
   const asked = useRef(false);
   useEffect(() => {
     if (!invite || asked.current) return;
@@ -28,14 +29,14 @@ export default function Poster() {
           <ChevronLeft size={18} />
           Players
         </Link>
-        <button type="button" className="btn" onClick={() => print()}>
+        <button type="button" className="btn" disabled={!invite} onClick={() => print()}>
           <Printer size={18} />
           Print
         </button>
       </div>
       <div className="paper">
         <h1>{dsp.name}</h1>
-        {invite && <Qr of={inviteTo(dsp, invite)} />}
+        {invite ? <Qr of={inviteTo(dsp, invite)} /> : failed && <Retry again={again} />}
         <h2>Scan to play</h2>
         <div>
           {daily(today).map(({ id, color, cover }) => (

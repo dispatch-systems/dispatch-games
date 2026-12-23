@@ -1,7 +1,7 @@
 import { ask } from '../ask.ts';
 import { useAsked } from '../asked.ts';
 import { go, Link } from '../route.tsx';
-import { load } from '../session.ts';
+import { enter } from '../session.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
 import { Unreachable } from '../ui/Unreachable.tsx';
@@ -14,8 +14,8 @@ export function Reset({ token }: { token: string }) {
     60_000,
   );
   if (!answer) {
-    if (failed === 'unreachable') return <Unreachable again={again} />;
-    return failed ? <Ended /> : null;
+    if (failed === 'no_reset') return <Ended />;
+    return failed ? <Unreachable again={again} /> : null;
   }
   return (
     <Solo>
@@ -25,7 +25,7 @@ export function Reset({ token }: { token: string }) {
         action="Save"
         send={async ({ password }) => {
           await ask(path, { password });
-          await load();
+          await enter();
           go('/', { instead: true });
         }}
       >

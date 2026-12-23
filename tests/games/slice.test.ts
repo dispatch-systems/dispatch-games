@@ -8,7 +8,7 @@ import {
   type Line,
   type Point,
 } from '../../src/games/slice/cut.ts';
-import { across, lengthOf, pieces } from '../../src/games/slice/pieces.ts';
+import { across, lengthOf, nudged, pieces } from '../../src/games/slice/pieces.ts';
 import { slice, type SliceBoard } from '../../src/games/slice/server.ts';
 import { SEED, shapes } from '../../src/games/slice/shapes.ts';
 import worked from './slice-cuts.json' with { type: 'json' };
@@ -120,6 +120,24 @@ test.each([
 ])('%j is no line', (line) => {
   const day = new Played(slice, { shapes: [drawn.square!] });
   expect(() => day.send('cut', { line })).toThrow('invalid');
+});
+
+test('a line is turned and moved by keys about its own middle', () => {
+  const down: Line = [
+    [2000, 0],
+    [2000, 4000],
+  ];
+  const near = (line: Line) => line.map((point) => point.map(Math.round));
+  expect(near(nudged(down, 0, -50))).toEqual([
+    [2050, 0],
+    [2050, 4000],
+  ]);
+  expect(near(nudged(down, 90, 0))).toEqual([
+    [4000, 2000],
+    [0, 2000],
+  ]);
+  // There and back is where it was.
+  expect(near(nudged(nudged(down, 32, 0), -32, 0))).toEqual(down);
 });
 
 test('a line drawn anywhere, either way, makes the same two pieces once it runs right across', () => {

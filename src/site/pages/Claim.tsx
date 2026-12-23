@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ask, Refusal } from '../ask.ts';
-import { go, Link } from '../route.tsx';
-import { load, useToday } from '../session.ts';
+import { Elsewhere, go, Link } from '../route.tsx';
+import { enter, useSession } from '../session.ts';
 import { EmailCode } from '../ui/EmailCode.tsx';
 import { Account, DspFields, Form } from '../ui/Form.tsx';
 import { Invite, useInvite } from '../ui/Invite.tsx';
 import { Solo, Steps } from '../ui/Solo.tsx';
+import { Retry } from '../ui/Unreachable.tsx';
 
 const STEPS = 4;
 
@@ -36,7 +37,7 @@ export default function Claim() {
           action="Create DSP"
           send={async (said) => {
             await ask('/claim', { pass, ...dsp, ...said });
-            await load();
+            await enter();
             setAt('ready');
           }}
         >
@@ -90,12 +91,17 @@ function Taken({ code, pass, back }: { code: string; pass: string; back: () => v
 
 /** The last of it: getting everyone else in. */
 function Ready() {
-  const { me } = useToday();
-  const invite = useInvite();
+  const session = useSession();
+  const { invite, failed, again } = useInvite();
+  if (session.is !== 'player') return <Elsewhere to="/" />;
   return (
     <Solo>
       <h1>Invite your team</h1>
-      <Invite dsp={me.dsp} invite={invite} />
+      {failed && !invite ? (
+        <Retry again={again} />
+      ) : (
+        <Invite dsp={session.today.me.dsp} invite={invite} />
+      )}
       <button type="button" className="btn" onClick={() => go('/', { instead: true })}>
         Start playing
       </button>

@@ -205,10 +205,6 @@
   letter-spacing: 0.04em;
 }
 
-.huey .btn:disabled {
-  opacity: 0.55;
-}
-
 /* How a round went. */
 .compared {
   display: grid;

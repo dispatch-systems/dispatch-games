@@ -145,6 +145,17 @@
   }
 }
 
+/* A short phone, or one whose browser leaves it little. */
+@container (max-width: 590px) and (max-height: 540px) {
+  .slice .beside .board {
+    width: 204px;
+  }
+
+  .slice .foot {
+    min-height: 200px;
+  }
+}
+
 /* Its color is a light one, so what lies on it is as it is in the light. */
 .slice-review {
   --whole: #fff;

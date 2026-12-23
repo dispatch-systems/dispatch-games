@@ -257,6 +257,26 @@
   }
 }
 
+/* A short phone, or one whose browser leaves it little. */
+@container (max-width: 760px) and (max-height: 540px) {
+  .vault > div {
+    --key: clamp(34px, (100cqh - 302px) / 5, 42px);
+    gap: 6px;
+  }
+
+  .vault .code {
+    grid-template-columns: repeat(4, 48px);
+  }
+
+  .vault header .btn {
+    min-height: 34px;
+  }
+
+  .vault .pad {
+    margin-top: 0;
+  }
+}
+
 /* A phone held sideways. */
 @container (min-width: 540px) and (max-height: 460px) {
   .vault > div {
@@ -287,7 +307,7 @@
 
 /* White tiles, as they are on its cover. */
 .vault-review {
-  --tile: min(13cqw, 60px);
+  --tile: min(10.5cqw, 60px);
   --behind: #fff;
   --digit: #183478;
   --dim: #c4d4ff;

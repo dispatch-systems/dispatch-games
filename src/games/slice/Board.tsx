@@ -1,25 +1,48 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import type { Line, Point } from './cut.ts';
 import { path, Pieces } from './Pieces.tsx';
-import { across, lengthOf } from './pieces.ts';
+import { across, lengthOf, nudged } from './pieces.ts';
 import type { SliceRound } from './server.ts';
 
 /** Any shorter is a tap, or a click whose mouse slipped, and no cut. */
 const SHORT = 300;
+/** Down the middle, where a line that keys draw starts. */
+const MIDDLE: Line = [
+  [2000, 0],
+  [2000, 4000],
+];
+/** How far each key turns it, in degrees, and moves it aside. */
+const WAYS: Record<string, [turn: number, aside: number]> = {
+  ArrowLeft: [0, 50],
+  ArrowRight: [0, -50],
+  ArrowUp: [-2, 0],
+  ArrowDown: [2, 0],
+};
 
 /** The shape, and the line being drawn over it. A finger swipes and lets go. A mouse clicks where
- * the cut starts and then where it ends, or drags as a finger does. */
+ * the cut starts and then where it ends, or drags as a finger does. Arrow keys turn and move a
+ * line, less with Shift, and Enter cuts. */
 export function Board({
   name,
   shape,
   round,
   slice,
+  covered,
 }: {
   name: string;
   shape: Point[];
   /** The cut made, once there is one. */
   round?: SliceRound;
   slice: (line: Line) => void;
+  /** Whether something else is open over it, and has the keyboard. */
+  covered: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   /** From where the cut starts to where the pointer is, and whether that is a mouse. */
@@ -30,9 +53,12 @@ export function Board({
     held.current = undefined;
     setDrawing(undefined);
   };
+  const onEscape = useEffectEvent(() => {
+    if (!covered) drop();
+  });
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') drop();
+    const escape = ({ key }: globalThis.KeyboardEvent) => {
+      if (key === 'Escape') onEscape();
     };
     addEventListener('keydown', escape);
     return () => removeEventListener('keydown', escape);
@@ -50,7 +76,7 @@ export function Board({
     if (round || event.button || held.current !== undefined) return;
     const point = at(event);
     const mouse = event.pointerType === 'mouse';
-    if (drawing && mouse) {
+    if (drawing?.mouse && mouse) {
       // The second click cuts. One back on the start takes the start away.
       const line: Line = [drawing.line[0], point];
       if (lengthOf(line) > SHORT) finish(line);
@@ -62,7 +88,9 @@ export function Board({
     setDrawing({ line: [point, point], mouse });
   }
   function move(event: PointerEvent) {
-    if (drawing && (held.current ?? event.pointerId) === event.pointerId)
+    // Between a mouse's clicks nothing is held.
+    const drawer = drawing?.mouse ? (held.current ?? event.pointerId) : held.current;
+    if (drawing && drawer === event.pointerId)
       setDrawing({ ...drawing, line: [drawing.line[0], at(event)] });
   }
   function up(event: PointerEvent) {
@@ -72,6 +100,15 @@ export function Board({
     if (lengthOf(line) > SHORT) finish(line);
     else if (!drawing.mouse) drop();
   }
+  function press(event: KeyboardEvent) {
+    const way = WAYS[event.key];
+    if (round || held.current !== undefined || !(way || event.key === 'Enter')) return;
+    event.preventDefault();
+    if (!way) return drawing && !drawing.mouse ? finish(drawing.line) : undefined;
+    const [turn, aside] = way.map((each) => (event.shiftKey ? each / 10 : each));
+    const line = drawing && !drawing.mouse ? drawing.line : MIDDLE;
+    setDrawing({ line: nudged(line, turn!, aside!), mouse: false });
+  }
   const start = drawing?.mouse ? drawing.line[0] : undefined;
   const drawn = drawing && lengthOf(drawing.line) > SHORT ? across(drawing.line) : undefined;
   return (
@@ -79,8 +116,10 @@ export function Board({
       ref={svg}
       className="board"
       viewBox="0 0 4000 4000"
-      role="img"
+      role={round ? 'img' : 'application'}
       aria-label={name}
+      tabIndex={round ? undefined : 0}
+      onKeyDown={press}
       data-cut={!!round}
       onPointerDown={down}
       onPointerMove={move}

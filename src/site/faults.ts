@@ -22,6 +22,7 @@ const FAULTS: Record<string, Fault> = {
   wrong_code: { field: 'digits', text: 'That code isn’t right.' },
   code_expired: { field: 'digits', text: 'That code has ended. Send another.' },
   invalid_code: { field: 'code', text: 'Use 2 to 16 letters or numbers.' },
+  bad_code: { field: 'code', text: 'Pick another short code.' },
   code_taken: { field: 'code', text: 'Another DSP has that short code.' },
   no_dsp: { field: 'code', text: 'No DSP has that short code.' },
   invalid_name: { field: 'name', text: 'Check the DSP name.' },

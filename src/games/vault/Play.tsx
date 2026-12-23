@@ -50,9 +50,9 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
       // One of the page's other buttons is pressed by it.
       const { target } = event;
       if (target instanceof HTMLElement && target.closest('a, button:not(.pad *, .code *)')) return;
-      if (event.repeat) return;
     }
     event.preventDefault();
+    if (event.key === 'Enter' && event.repeat) return;
     void press(event.key);
   });
   useEffect(() => {

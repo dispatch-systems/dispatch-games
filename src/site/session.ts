@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import type { Dsp, Moved, Player, Today } from '../api.ts';
-import { forget } from './answers.ts';
+import type { Board, Dsp, Moved, Player, Today } from '../api.ts';
+import { forget, forgetOwn } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
-import { keep, recall } from './kept.ts';
+import { forgetSignIn, isSignedIn, keep, recall } from './kept.ts';
+import { go } from './route.tsx';
 
 /** Who is here. Nobody knows until the API has said, and `failed` is that it couldn't. */
 export type Session =
@@ -13,22 +14,33 @@ export type Session =
 
 /** How long what is shown of a day is taken as it was. */
 const STALE = 10 * 60_000;
+/** How long after a day ends it is asked for the next, at first. */
+const SOON = 15_000;
 
 let session: Session = { is: 'unknown' };
 let loaded = 0;
+/** How many moves were taken in. */
+let taken = 0;
 const watching = new Set<() => void>();
 
-/** Whose answers these are: another account's or DSP's are not to be shown. */
-const whose = (of: Session) => of.is === 'player' && `${of.today.me.id} ${of.today.me.dsp.id}`;
+/** Whose what is shown is: another account's or DSP's isn't theirs to see. */
+export const whose = (me?: Player) => me && `${me.id} ${me.dsp.id}`;
+const shown = () =>
+  session.is === 'player' ? session.today.me : session.is === 'removed' ? session.me : undefined;
+const boardOf = (today?: Today): Board | undefined => today && Object.values(today.games)[0];
 
 function set(next: Session) {
-  if (whose(next) !== whose(session)) forget();
+  const [last, me] = [session, shown()];
   session = next;
-  // Shown at once the next time the site is opened, while the API is asked.
+  if (whose(shown()) !== whose(me)) forgetOwn();
   if (next.is === 'player') {
+    if (last.is === 'player' && boardOf(last.today)?.day !== boardOf(next.today)?.day)
+      forget('/boards');
+    // Shown at once the next time the site is opened, while the API is asked.
     keep('today', next.today);
     keep('dsp', dspOf(next.today.me));
   } else if (next.is !== 'unknown') keep('today', undefined);
+  if (next.is === 'nobody') forgetSignIn();
   for (const changed of watching) changed();
 }
 const dspOf = ({ dsp: { code, name, station } }: Player): Dsp => ({ code, name, station });
@@ -51,24 +63,41 @@ export function useToday() {
 
 /** The DSP this browser was last signed in at. */
 export const lastDsp = () => recall<Dsp>('dsp');
-export const rememberDsp = (dsp: Dsp) => keep('dsp', dsp);
 
-/** Asks the API as whoever is signed in, and notices when they no longer are. */
-export async function askAs<Answer = object>(path: string, sent?: object): Promise<Answer> {
+/** Gives what the API answers whoever is shown, and notices where it says they are no longer
+ * here. By the time it does someone else may be, whom it isn't for. */
+async function noticing<Answer>(asking: Promise<Answer>) {
+  const by = whose(shown());
+  const isTheirs = () => whose(shown()) === by;
   try {
-    return await ask<Answer>(path, sent);
+    const answer = await asking;
+    if (isTheirs()) return answer;
   } catch (failure) {
-    if (failure instanceof Refusal && failure.code === 'signed_out') set({ is: 'nobody' });
-    if (failure instanceof Refusal && failure.code === 'removed')
-      set({ is: 'removed', me: failure.more.me as Player });
-    throw failure;
+    if (isTheirs()) {
+      if (failure instanceof Refusal) notice(failure);
+      throw failure;
+    }
   }
+  throw new Refusal('other_player');
+}
+function notice({ code, more }: Refusal) {
+  if (code === 'signed_out') set({ is: 'nobody' });
+  if (code === 'removed') set({ is: 'removed', me: more.me as Player });
+  // Another tab signed someone else in.
+  if (code === 'other_player') enter().catch(() => undefined);
 }
 
+/** Asks the API as whoever is signed in. */
+export const askAs = <Answer = object>(path: string, sent?: object) =>
+  noticing(ask<Answer>(path, sent, shown()?.id));
+
 /** Reads the day again, and says how it is. */
-export async function load() {
+export async function load(): Promise<Today> {
+  const before = taken;
   try {
-    const today = await askAs<Today>('/today');
+    const today = await noticing(ask<Today>('/today'));
+    // A move made since may not be in it.
+    if (taken !== before) return await load();
     loaded = Date.now();
     set({ is: 'player', today });
     return today;
@@ -80,21 +109,35 @@ export async function load() {
 /** The same, where nothing waits for it. */
 export const reload = () => void load().catch(() => undefined);
 
-/** Finds out who is here, as the site opens. A browser nobody signed in with asks nothing. */
+/** Reads the day of whoever has just come to be signed in. Where that can't be, it is all there
+ * is left to ask for: what let them in may work only once. */
+export async function enter() {
+  try {
+    await load();
+  } catch (failure) {
+    if (failure instanceof Refusal) throw failure;
+    set({ is: 'unknown', failed: true });
+    go('/', { instead: true });
+  }
+}
+
+/** Finds out who is here, as the site opens. A browser nobody is signed in with asks nothing. */
 export function begin() {
-  const last = recall<Today>('today');
-  if (!last) return set({ is: 'nobody' });
-  const day = Object.values(last.games)[0];
-  if (day && day.resetsAt > Date.now()) set({ is: 'player', today: last });
+  if (!isSignedIn()) return set({ is: 'nobody' });
+  const today = recall<Today>('today');
+  if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });
   reload();
 }
 
-/** Takes in what a move changed. */
+/** Takes in what a move changed, unless the day or its board has gone on since. */
 export function take(game: string, { board, team }: Moved) {
   if (session.is !== 'player') return;
   const { today } = session;
-  const games = { ...today.games, [game]: board };
+  const known = today.games[game];
+  if (known?.day !== board.day || known.turn > board.turn) return;
+  taken++;
   if (team) forget('/boards');
+  const games = { ...today.games, [game]: board };
   set({ is: 'player', today: { ...today, games, team: team ?? today.team } });
 }
 
@@ -119,17 +162,26 @@ export async function deleteWith(path: string, sent: object) {
 /** Reads the day again when it turns, and when someone comes back to it after a while. */
 export function keepUp() {
   let timer: ReturnType<typeof setTimeout>;
+  let wait = SOON;
   const next = () => {
     clearTimeout(timer);
-    if (session.is !== 'player') return;
-    const [board] = Object.values(session.today.games);
+    const board = session.is === 'player' && boardOf(session.today);
     if (!board) return;
-    // A browser whose clock is ahead asks until the day has turned.
-    const wait = Math.max(15_000, board.resetsAt - Date.now());
-    timer = setTimeout(reload, Math.min(wait, 2 ** 31 - 1));
+    const left = board.resetsAt - Date.now();
+    if (left > 0) wait = SOON;
+    timer = setTimeout(turn, Math.min(Math.max(left, wait), 2 ** 31 - 1));
+  };
+  // The API can be out of reach, and a clock ahead of the day. It is asked less and less often.
+  const turn = () => {
+    wait = Math.min(2 * wait, STALE);
+    load().catch(next);
   };
   const back = () => {
-    if (!document.hidden && session.is === 'player' && Date.now() - loaded > STALE) reload();
+    if (document.hidden) return;
+    // Another tab may have signed in, or out.
+    const other = whose(recall<Today>('today')?.me) !== whose(shown());
+    const old = session.is === 'player' && Date.now() - loaded > STALE;
+    if (other || old || session.is === 'unknown') reload();
   };
   watching.add(next);
   next();

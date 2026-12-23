@@ -86,6 +86,8 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
   const check = (code: string, name = 'Crestview') =>
     other.post('/api/claim/check', { name, code, station: 'DNX4' });
   expect(await check(first.code)).toMatchObject({ status: 409, error: 'code_taken' });
+  // An address of the site's own is nobody's.
+  expect(await check('profile')).toMatchObject({ status: 422, error: 'bad_code' });
   expect(await check('CRVO', '')).toMatchObject({ status: 422, error: 'invalid_name' });
   expect(await check('CRVO')).toEqual({ status: 200 });
   // The same address may go on to claim one that is free.
@@ -204,6 +206,22 @@ test('signing in takes the short code, username and password, and ten wrong ones
   });
   at('2030-01-10T20:16:00Z');
   expect(await browser.post('/api/sign-in', said)).toEqual({ status: 200 });
+});
+
+test('a page left open for one player does nothing for the next to sign in', async () => {
+  const { id } = await makeDsp();
+  const [before, after] = [await makePlayer(id), await makePlayer(id)];
+  const rename = (by: { id: number }) =>
+    after.fetch('/api/me', {
+      method: 'POST',
+      headers: { 'x-player': String(by.id) },
+      body: JSON.stringify({ username: `now${by.id}` }),
+    });
+  const refused = await rename(before);
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: 'other_player' });
+  expect((await rename(after)).status).toBe(200);
+  expect((await after.today()).me.username).toBe(`now${after.id}`);
 });
 
 test('a password is reset by a link that works once, and signs the player out elsewhere', async () => {

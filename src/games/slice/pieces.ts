@@ -22,6 +22,18 @@ export function pieces(shape: Point[], [a, b]: Line): Piece[] {
   return [piece([a, b]), piece([b, a])].sort((one, other) => one.share - other.share);
 }
 
+/** A line turned about its middle, in degrees, and moved to its side. */
+export function nudged([a, b]: Line, turn: number, aside: number): Line {
+  const half = lengthOf([a, b]) / 2;
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]) + (turn * Math.PI) / 180;
+  const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
+  const [x, y] = [(a[0] + b[0]) / 2 - dy * aside, (a[1] + b[1]) / 2 + dx * aside];
+  return [
+    [x - dx * half, y - dy * half],
+    [x + dx * half, y + dy * half],
+  ];
+}
+
 /** The same line in whole numbers, from one side of the square to the other. */
 export function across([a, b]: Line): Line {
   const length = lengthOf([a, b]);
