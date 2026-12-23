@@ -11,7 +11,6 @@ import {
   tellFailed,
   watchAnswers,
   type Change,
-  type Last,
 } from './answers.ts';
 import { ask, Refusal } from './ask.ts';
 import { askAs } from './session.ts';
@@ -27,24 +26,19 @@ async function read(path: string) {
   }
 }
 
-/** A part of what is known at `path`, drawn again only when that part changes. */
-const useLast = <Part>(path: string, part: (last?: Last) => Part) =>
-  useSyncExternalStore(watchAnswers, () => part(lastAnswer(path)));
-
 /** What the API answers at `path`: what it last did, and then what it does now, unless that is
  * less than `fresh` milliseconds old. */
 export function useAsked<Answer>(path: string, fresh = 0) {
-  const answer = useLast(path, (last) => last?.answer);
-  const failed = useLast(path, (last) => last?.failed);
+  const last = useSyncExternalStore(watchAnswers, () => lastAnswer(path));
   // It can be forgotten while it is shown.
-  const known = useLast(path, (last) => !!last);
+  const known = !!last;
   useEffect(() => {
     const { at = 0, failed } = lastAnswer(path) ?? {};
     if (!isAsked(path) && (failed || Date.now() - at >= fresh)) void read(path);
   }, [path, fresh, known]);
   return {
-    answer: answer as Answer | undefined,
-    failed,
+    answer: last?.answer as Answer | undefined,
+    failed: last?.failed,
     again: () => void read(path),
   };
 }

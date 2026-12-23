@@ -1,5 +1,5 @@
 /** What the API last answered. */
-export interface Last {
+interface Last {
   /** That, with the changes on their way to it already made. */
   answer?: unknown;
   at: number;
