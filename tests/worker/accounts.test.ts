@@ -322,6 +322,22 @@ test('changing a password takes the old one, and keeps this browser signed in', 
   expect(await there.get('/api/today')).toMatchObject({ error: 'signed_out' });
 });
 
+test('someone at a signed-in browser has ten tries at its password, as anyone has', async () => {
+  const browser = new Browser();
+  const { code } = await claim(browser);
+  const change = (password: string) =>
+    browser.post('/api/me/password', { password, next: 'newdrivers' });
+  await DB.prepare(
+    'UPDATE players SET tries=9, tried_at=? WHERE dsp=(SELECT id FROM dsps WHERE code=?)',
+  )
+    .bind(Date.now(), code)
+    .run();
+  expect(await change('wrong')).toMatchObject({ status: 422, error: 'wrong_password' });
+  expect(await change('drivers24')).toMatchObject({ status: 429, error: 'too_many_tries' });
+  at('2030-01-10T20:16:00Z');
+  expect(await change('drivers24')).toEqual({ status: 200 });
+});
+
 test('an owner manages everyone, a manager only players, and a player nobody', async () => {
   const dsp = await makeDsp();
   const [owner, manager, other, player] = await Promise.all([

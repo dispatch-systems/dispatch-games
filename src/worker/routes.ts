@@ -121,11 +121,11 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
-    const known = await accounts.changePassword(db, player, sent);
+    const known = await accounts.changePassword(db, player, sent, now);
     return json({}, { cookies: await signIn(db, known, now) });
   }),
-  'POST /api/me/delete': signed(async ({ db, player, sent }) => {
-    await accounts.leave(db, player, sent);
+  'POST /api/me/delete': signed(async ({ db, player, sent, now }) => {
+    await accounts.leave(db, player, sent, now);
     return json({}, { cookies: NO_COOKIES });
   }),
 
@@ -137,8 +137,8 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/players/:id/role': playing(({ db, player, params, sent }) =>
     managing.setRole(db, player, params.id, sent),
   ),
-  'POST /api/players/:id/owner': playing(({ db, player, params, sent }) =>
-    managing.handOver(db, player, params.id, sent),
+  'POST /api/players/:id/owner': playing(({ db, player, params, sent, now }) =>
+    managing.handOver(db, player, params.id, sent, now),
   ),
   'POST /api/players/:id/remove': playing(({ db, player, params, now }) =>
     managing.removePlayer(db, player, params.id, now),
@@ -148,8 +148,8 @@ const ROUTES: Record<string, Answer> = {
   ),
   'POST /api/invite': playing(({ db, player }) => managing.replaceInvite(db, player)),
   'POST /api/dsp': playing(({ db, player, sent }) => managing.editDsp(db, player, sent)),
-  'POST /api/dsp/delete': playing(async ({ db, player, sent }) => {
-    await managing.deleteDsp(db, player, sent);
+  'POST /api/dsp/delete': playing(async ({ db, player, sent, now }) => {
+    await managing.deleteDsp(db, player, sent, now);
     return json({}, { cookies: NO_COOKIES });
   }),
 

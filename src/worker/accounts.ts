@@ -80,39 +80,46 @@ export async function invitedTo(db: D1Database, code: unknown, invite: unknown) 
   return dsp;
 }
 
-/** The player whose username and password these are. */
-export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
-  const dsp = await dspByCode(db, sent.code);
+/** Tries a password on the one player `which` finds. After too many wrong ones it finds nobody. */
+async function tried(
+  db: D1Database,
+  which: string,
+  who: unknown[],
+  { password }: Sent,
+  now: number,
+): Promise<Known | undefined> {
   // Counted before it is looked at, so guesses sent at once count too.
   const row = await db
     .prepare(
-      `UPDATE players SET tries=iif(tried_at>?3, tries+1, 1), tried_at=?4
-       WHERE dsp=?1 AND username=?2 AND NOT (tries>=${TRIES} AND tried_at>?3)
-       RETURNING id, password`,
+      `UPDATE players SET tries=iif(tried_at>?1, tries+1, 1), tried_at=?2
+       WHERE ${which} AND NOT (tries>=${TRIES} AND tried_at>?1) RETURNING id, password`,
     )
-    .bind(dsp.id, String(sent.username).trim(), now - WAIT, now)
+    .bind(now - WAIT, now, ...who)
     .first<Known>();
-  if (!row) {
-    const known = await db
-      .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
-      .bind(dsp.id, String(sent.username).trim())
-      .first();
-    throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
-  }
-  if (!(await unlocks(String(sent.password), row.password))) throw new Fault('wrong_password', 422);
+  if (!row) return undefined;
+  if (!(await unlocks(String(password), row.password))) throw new Fault('wrong_password', 422);
   await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(row.id).run();
   return row;
 }
 
+/** The player whose username and password these are. */
+export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
+  const dsp = await dspByCode(db, sent.code);
+  const named = [dsp.id, String(sent.username).trim()];
+  const player = await tried(db, 'dsp=?3 AND username=?4', named, sent, now);
+  if (player) return player;
+  const known = await db
+    .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
+    .bind(...named)
+    .first();
+  throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
+}
+
 /** Checks a signed-in player's own password, for what can't be undone. */
-export async function sure(db: D1Database, { id }: Player, sent: Sent): Promise<Known> {
-  const row = await db
-    .prepare('SELECT id, password FROM players WHERE id=?')
-    .bind(id)
-    .first<Known>();
-  if (!(await unlocks(String(sent.password), row!.password)))
-    throw new Fault('wrong_password', 422);
-  return row!;
+export async function sure(db: D1Database, { id }: Player, sent: Sent, now: number) {
+  const player = await tried(db, 'id=?3', [id], sent, now);
+  if (!player) throw new Fault('too_many_tries', 429);
+  return player;
 }
 
 const person = async (sent: Sent) => ({
@@ -268,8 +275,8 @@ export async function resetByLink(db: D1Database, token: string, sent: Sent, now
 }
 
 /** Changes a player's own password, for one who knows the old. */
-export async function changePassword(db: D1Database, player: Player, sent: Sent) {
-  const { id, password } = await sure(db, player, sent);
+export async function changePassword(db: D1Database, player: Player, sent: Sent, now: number) {
+  const { id, password } = await sure(db, player, sent, now);
   return renew(db, id, await lock(names.password(sent, 'next')), 'password=?3', password);
 }
 
@@ -322,9 +329,9 @@ export async function move(db: D1Database, player: Player, sent: Sent) {
 }
 
 /** Deletes a player and everything of theirs. */
-export async function leave(db: D1Database, player: Player, sent: Sent) {
+export async function leave(db: D1Database, player: Player, sent: Sent, now: number) {
   if (player.role === 'owner') throw new Fault('owner', 409);
-  await sure(db, player, sent);
+  await sure(db, player, sent, now);
   const { meta } = await db
     .prepare("DELETE FROM players WHERE id=? AND role<>'owner'")
     .bind(player.id)
