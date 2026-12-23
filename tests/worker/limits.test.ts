@@ -34,6 +34,12 @@ test('a player looks at every leaderboard and plays every game in the same minut
   await mine(40, 'POST /api/games/wordy/guess');
 });
 
+test('everyone is let in while nobody can be counted', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await within({ limit: () => Promise.reject(new Error('out of reach')) }, 'a station', 1);
+  expect(log).toHaveBeenCalledOnce();
+});
+
 test('one address sends a few codes a minute, and all of them so many a day', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const browser = new Browser();

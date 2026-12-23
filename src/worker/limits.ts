@@ -10,8 +10,12 @@ export function lineOf(request: Request) {
   return [...start!, ...Array<string>(left).fill('0'), ...(end ?? [])].slice(0, 3).join(':');
 }
 
-/** Counts a request that costs so much, and refuses it where there were too many this minute. */
+/** Counts a request that costs so much, and refuses it where there were too many this minute. When
+ * they can't be counted everyone is let in. */
 export async function within(limit: RateLimit, key: string, cost: number) {
-  const { success } = await limit.limit({ key, delta: cost });
+  const { success } = await limit.limit({ key, delta: cost }).catch((failure: unknown) => {
+    console.error(failure);
+    return { success: true };
+  });
   if (!success) throw new Fault('too_many', 429);
 }
