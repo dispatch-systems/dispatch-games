@@ -44,6 +44,14 @@ const EVERYONE = `FROM scores CROSS JOIN players player ON player.id=scores.play
 const STATION = `FROM dsps CROSS JOIN players player ON player.dsp=dsps.id
   CROSS JOIN scores ON scores.player=player.id AND scores.period=?1 AND scores.game=?2
   WHERE dsps.station=?3 AND dsps.verified=1 AND player.removed_at IS NULL`;
+/** How many at a station did better than each of ?3's scores, by its game. A station has so few
+ * players that its board would mostly be made for one of them alone, so they are counted. */
+const AHEAD = `SELECT scores.game, count(*) AS ahead
+  FROM dsps CROSS JOIN players player ON player.dsp=dsps.id
+  CROSS JOIN scores ON scores.player=player.id AND scores.period=?1
+    AND scores.points>?3->>scores.game
+  WHERE dsps.station=?2 AND dsps.verified=1 AND player.removed_at IS NULL
+  GROUP BY scores.game`;
 
 /** What each player earned for the DSP they are at. `scores` has everything of theirs, so that is
  * what is left of it without what they moved away from. */
@@ -166,15 +174,20 @@ export async function places(
   now: number,
 ): Promise<Record<string, Places>> {
   if (!dsp.verified || !scores.length) return {};
-  const wanted = scores.flatMap(({ game }): Which[] => [
-    { of: `station:${dsp.station}`, period: day, game },
-    { of: 'all', period: day, game },
+  const wanted = scores.map(({ game }): Which => ({ of: 'all', period: day, game }));
+  const mine = Object.fromEntries(scores.map(({ game, points }) => [game, points]));
+  const [made, { results }] = await Promise.all([
+    boards(db, wanted, now),
+    db
+      .prepare(AHEAD)
+      .bind(day, dsp.station, JSON.stringify(mine))
+      .all<{ game: string; ahead: number }>(),
   ]);
-  const made = await boards(db, wanted, now);
+  const aheadIn = (game: string) => results.find((each) => each.game === game)?.ahead ?? 0;
   return Object.fromEntries(
     scores.map(({ game, points }, i) => [
       game,
-      { station: placeOf(made[2 * i]!, points), all: placeOf(made[2 * i + 1]!, points) },
+      { station: 1 + aheadIn(game), all: placeOf(made[i]!, points) },
     ]),
   );
 }
