@@ -53,10 +53,11 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font:
-    500 16px/1.4 'Bricolage Grotesque',
-    system-ui,
-    sans-serif;
+  /* Not in one as `font`: the build puts that last, where it resets the digits. */
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
