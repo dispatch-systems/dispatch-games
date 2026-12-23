@@ -136,6 +136,11 @@
 }
 
 @media (max-width: 720px) {
+  /* A board can have hundreds, all of one height, and few are in sight. */
+  .standings li:not(.step) {
+    content-visibility: auto;
+  }
+
   .step strong,
   .peek .step strong {
     font-size: 15px;
