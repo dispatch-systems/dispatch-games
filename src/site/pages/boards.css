@@ -1,0 +1,37 @@
+.app > .boards {
+  max-width: 1000px;
+}
+
+.picks {
+  display: grid;
+  gap: 12px;
+  margin: 26px 0 24px;
+}
+
+.picks > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Another is asked for, and that takes long enough to be noticed. */
+.boards .before {
+  opacity: 0.45;
+  transition: opacity 0.15s 0.4s;
+}
+
+@media (max-width: 720px) {
+  .picks {
+    margin: 18px 0;
+  }
+
+  .picks > .choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .picks > div:last-child > * {
+    flex: 1 1 100%;
+  }
+}

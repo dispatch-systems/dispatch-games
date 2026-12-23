@@ -7,9 +7,36 @@
 
 :root {
   color-scheme: light dark;
+}
+
+/* A part of a page that is dark or light whatever the rest is. */
+.on-dark {
+  color-scheme: dark;
+}
+
+.on-light {
+  color-scheme: light;
+}
+
+/* Those parts read each color again: for browsers without `light-dark()`, the build has it picked
+   where it is written, not where it is used. */
+:root,
+.on-dark,
+.on-light {
   --bg: light-dark(#fff, #16131f);
+  /* What lies over the page: a sheet, and what a step of it lies on. */
+  --over: light-dark(#fff, #241f33);
   --ink: light-dark(#15151d, #f6f4fb);
-  --focus: light-dark(#5137ac, #b9a6ff);
+  --dim: light-dark(#5b5c68, #aca6bd);
+  --line: light-dark(#e1e1e8, #373149);
+  --soft: light-dark(#efeaff, #2a2440);
+  --track: light-dark(#e8e8ee, #373149);
+  --accent: light-dark(#5137ac, #b9a6ff);
+  --coral: #ff6f59;
+  --ok: light-dark(#16814b, #4fc98a);
+  --bad: light-dark(#b42332, #ff8a8f);
+  --focus: var(--accent);
+  --radius: 18px;
 }
 
 *,
@@ -26,24 +53,486 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font:
-    500 16px/1.4 'Bricolage Grotesque',
-    system-ui,
-    sans-serif;
+  /* Not in one as `font`: the build puts that last, where it resets the digits. */
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
-h1 {
+h1,
+h2,
+p,
+ol,
+ul,
+dl,
+dd {
   margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+/* The name of a DSP or of someone there, or an email address, can be one long word. */
+h1,
+h2,
+p,
+.dsp-chip {
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: 46px;
   font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
-img {
+h2 {
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
   display: block;
+  flex: none;
+}
+
+em,
+i {
+  font-style: normal;
 }
 
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* A browser's own, which a game's board would get from a tap. */
+:focus:not(:focus-visible) {
+  outline: 0;
+}
+
+/* The next page is on its way. */
+[data-going]::before {
+  content: '';
+  position: fixed;
+  z-index: 9;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: go 10s 0.4s cubic-bezier(0, 0.7, 0.3, 1) both;
+}
+
+@keyframes go {
+  from {
+    scale: 0 1;
+  }
+
+  to {
+    scale: 0.95 1;
+  }
+}
+
+/* Here colors say something, so they stay when a contrast theme of Windows takes the rest. */
+.play,
+.ring,
+.choice,
+.standings,
+.qr,
+.steps,
+.bar nav {
+  forced-color-adjust: none;
+}
+
+/* And here it takes the color or the shadow that sets something apart. */
+@media (forced-colors: active) {
+  .btn,
+  .sheet {
+    border: 1px solid;
+  }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 22px;
+  border-radius: 30px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.btn.second {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.btn.slim {
+  min-height: 44px;
+  padding: 0 15px;
+  font-size: 15px;
+}
+
+.btn.danger {
+  background: #b42332;
+  color: #fff;
+  /* It may name a DSP by a long short code. */
+  white-space: normal;
+  text-align: center;
+}
+
+.btn:active {
+  translate: 0 1px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+/* What takes long enough to be noticed turns in place of the button's words. */
+button[aria-busy='true'] {
+  position: relative;
+  animation: unsaid 0s 0.4s forwards;
+}
+
+button[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  border: 3px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+  animation:
+    said 0s 0.4s forwards,
+    turn 0.8s linear infinite;
+}
+
+/* The ring is still the color of the words. */
+@keyframes unsaid {
+  to {
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@keyframes said {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.link {
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+}
+
+.link.danger {
+  color: var(--bad);
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.error {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.retry {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 24px 0;
+}
+
+/* One thing after another, as a form's fields are. */
+.panel {
+  display: grid;
+  gap: 18px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Beside each other where both have room for their names. */
+.panel .pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.field em {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.field > div {
+  position: relative;
+}
+
+.field input,
+.select select {
+  width: 100%;
+  height: 52px;
+  padding: 0 15px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.field [type='password'],
+.field .shown {
+  padding-right: 54px;
+}
+
+.field .round {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  color: var(--dim);
+}
+
+.field .upper {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.field .digits {
+  height: 68px;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+.select {
+  position: relative;
+  min-width: 200px;
+}
+
+.select select {
+  appearance: none;
+  padding-right: 44px;
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.select svg {
+  position: absolute;
+  top: 17px;
+  right: 14px;
+  pointer-events: none;
+}
+
+.choice {
+  display: flex;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: light-dark(#f0f0f4, #241f33);
+}
+
+.choice button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: calc(var(--radius) - 3px);
+  color: var(--dim);
+  font-weight: 620;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.choice [aria-pressed='true'] {
+  background: light-dark(#fff, #463d63);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #17203326;
+}
+
+.code-box {
+  flex: none;
+  min-width: 70px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+.dsp-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 52px;
+  font-weight: 600;
+}
+
+/* Below the code where a long one leaves it no room for a word. */
+.dsp-chip span {
+  flex: 1 1 6em;
+  min-width: 0;
+}
+
+.dsp-chip .code-box {
+  max-width: 100%;
+}
+
+.dsp-chip .link {
+  flex: none;
+  margin-left: auto;
+}
+
+.dsp-chip.big .code-box {
+  padding: 8px 14px;
+  font-size: 21px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: light-dark(#fff3d6, #45350f);
+  color: light-dark(#7a4d00, #ffd88a);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tag.ok {
+  background: light-dark(#e2f4ea, #143f2a);
+  color: light-dark(#0f6a3c, #86e3b0);
+}
+
+/* What is so of something, a line each. */
+.facts-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts-list dt {
+  color: var(--dim);
+}
+
+.facts-list dd {
+  font-weight: 700;
+}
+
+/* Someone by the name they go by, and what else is known of them. */
+.who {
+  display: grid;
+  min-width: 0;
+}
+
+.who strong {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who small {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  h1 {
+    font-size: 34px;
+  }
+
+  .choice button {
+    padding: 0 6px;
+    font-size: 14.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
 }

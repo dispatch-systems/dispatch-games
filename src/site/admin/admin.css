@@ -1,0 +1,77 @@
+.app > .admin {
+  max-width: 1100px;
+}
+
+.admin > h2 {
+  margin: 36px 0 8px;
+}
+
+.admin h1 + .list,
+.admin h1 + p {
+  margin-top: 18px;
+}
+
+.admin .thumb {
+  width: 72px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.admin .list .tag {
+  justify-content: center;
+  width: 112px;
+}
+
+.admin .tag.ours {
+  background: light-dark(#e6edff, #2c2a63);
+  color: light-dark(#1a45c2, #c3c8ff);
+}
+
+.admin .low {
+  color: var(--bad);
+}
+
+.switch {
+  width: 54px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 16px;
+  background: light-dark(#c3cad5, #4a4361);
+  transition: background 0.15s;
+}
+
+.switch i {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.15s;
+}
+
+.switch[aria-checked='true'] {
+  background: light-dark(#16814b, #2f9e66);
+}
+
+.switch[aria-checked='true'] i {
+  translate: 22px 0;
+}
+
+@media (max-width: 720px) {
+  .admin .list .who {
+    flex: 1 1 55%;
+  }
+
+  .admin .list .acts {
+    width: 100%;
+  }
+
+  .admin .list .acts .btn {
+    flex: 1;
+  }
+
+  .admin .switch {
+    margin-left: auto;
+  }
+}

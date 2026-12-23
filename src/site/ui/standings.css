@@ -1,0 +1,155 @@
+.standings li:not(.step) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 58px;
+  padding: 6px 16px 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.standings li:last-child:not(.step) {
+  border-bottom: 0;
+}
+
+.standings li.me:not(.step) {
+  border-color: transparent;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.standings .rank {
+  color: var(--dim);
+  font-weight: 700;
+  text-align: center;
+}
+
+.standings .points {
+  padding-left: 8px;
+  font-size: 18px;
+  font-weight: 720;
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 22px;
+  text-align: center;
+}
+
+.step {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.step strong {
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step.me strong {
+  text-decoration: underline 3px;
+  text-underline-offset: 4px;
+}
+
+.step span {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  border-radius: 18px 18px 6px 6px;
+  color: #fff;
+}
+
+.step b {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.step i {
+  font-weight: 700;
+}
+
+.at-0 span {
+  height: 216px;
+  background: light-dark(#5137ac, #6d50d6);
+}
+
+/* On the left of the first. */
+.at-1 {
+  order: -1;
+}
+
+.at-1 span {
+  height: 164px;
+  background: #e8573f;
+}
+
+.at-2 span {
+  height: 122px;
+  background: #0f7f5a;
+}
+
+/* A short one, beside something else. */
+.peek {
+  padding: 26px 24px 12px;
+  border-radius: 30px;
+  background: light-dark(#efeaff, #241f33);
+  --line: light-dark(#d9d0f5, #3b3450);
+}
+
+.peek h2 {
+  margin-bottom: 12px;
+}
+
+.peek .standings li.me:not(.step) {
+  background: light-dark(#fff, #3b3258);
+}
+
+.peek .podium {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.peek .step strong {
+  font-size: 17px;
+}
+
+.peek .at-0 span {
+  height: 178px;
+}
+
+.peek .at-1 span {
+  height: 138px;
+}
+
+.peek .at-2 span {
+  height: 108px;
+}
+
+.peek .more {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  margin-top: 8px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  /* A board can have hundreds, all of one height, and few are in sight. */
+  .standings li:not(.step) {
+    content-visibility: auto;
+  }
+
+  .step strong,
+  .peek .step strong {
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+}

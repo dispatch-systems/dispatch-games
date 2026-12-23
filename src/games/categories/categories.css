@@ -1,0 +1,280 @@
+/* A group once it is found, in its color. */
+.band {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: var(--tall, 72px);
+  padding: 8px 30px;
+  border-radius: var(--round, 16px);
+  background: var(--group);
+  color: #142135;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.band[data-level='0'] {
+  --group: #ffd467;
+}
+
+.band[data-level='1'] {
+  --group: #82deb0;
+}
+
+.band[data-level='2'] {
+  --group: #94c5ff;
+}
+
+.band[data-level='3'] {
+  --group: #c9acfa;
+}
+
+.band b {
+  font-size: clamp(16px, 4.2cqw, 20px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.band span {
+  font-size: clamp(13px, 3.4cqw, 16px);
+  font-weight: 550;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.band i {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  font-size: 18px;
+}
+
+.band.missed {
+  border: 2.5px dashed var(--group);
+  background: transparent;
+  color: var(--ink);
+}
+
+[data-contrast='true'] .band:not(.missed) {
+  border: 2.5px solid var(--ink);
+  border-left: 12px solid var(--group);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.band.fresh {
+  animation: found 0.3s cubic-bezier(0.2, 0.75, 0.25, 1) calc(var(--after) * 0.23s) backwards;
+}
+
+@keyframes found {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.categories {
+  --tall: clamp(56px, (100cqh - 230px) / 4, 104px);
+  --round: 16px;
+  display: grid;
+  align-items: safe center;
+  height: 100%;
+  overflow: auto;
+}
+
+.categories > div {
+  width: min(100%, 760px);
+  margin: auto;
+}
+
+.categories .said {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.categories .tiles {
+  --gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+  container-type: inline-size;
+}
+
+.categories .tiles .band {
+  grid-column: 1 / -1;
+}
+
+.categories .tiles button {
+  /* As large as its text fits, `--wide` ems across, and never too small to read. */
+  --room: calc((100cqi - 3 * var(--gap)) * 0.23);
+  position: relative;
+  min-height: var(--tall);
+  padding: 8px 1px;
+  border-radius: var(--round);
+  background: light-dark(#ececf2, #2c273c);
+  font-size: clamp(9px, var(--room) / var(--wide), 23px);
+  font-weight: 750;
+  line-height: 1.12;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  user-select: none;
+  transition:
+    scale 0.08s,
+    translate 0.12s;
+}
+
+.categories .tiles button:active {
+  scale: 0.96;
+}
+
+.categories .tiles [aria-pressed='true'] {
+  background: light-dark(#5137ac, #b9a6ff);
+  color: light-dark(#fff, #1c1533);
+}
+
+/* Those of a guess are lifted while it is answered. */
+.categories .tiles[aria-busy='true'] [aria-pressed='true'] {
+  z-index: 1;
+  translate: 0 -5px;
+}
+
+[data-contrast='true'] .tiles button {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+[data-contrast='true'] .tiles [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.categories .tiles button svg {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
+.categories .tiles .missed:not(.band) {
+  animation: missed 0.32s;
+}
+
+@keyframes missed {
+  20%,
+  60% {
+    translate: -5px;
+  }
+
+  40%,
+  80% {
+    translate: 5px;
+  }
+}
+
+.categories .left,
+.categories .left span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.categories .left {
+  gap: 12px;
+  min-height: 60px;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.categories .left i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--coral);
+}
+
+.categories .left [data-used='true'] {
+  background: var(--track);
+}
+
+.categories .actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  gap: 10px;
+  max-width: 560px;
+  margin: auto;
+}
+
+.categories .actions .btn {
+  padding: 0 8px;
+}
+
+.categories .actions [data-ready='false'] {
+  opacity: 0.45;
+}
+
+@container (max-width: 590px) {
+  .categories {
+    --tall: clamp(54px, (100cqh - 210px) / 4, 92px);
+    --round: 13px;
+  }
+
+  .categories .tiles {
+    --gap: 7px;
+  }
+
+  .categories .tiles button {
+    font-size: clamp(9px, var(--room) / var(--wide), 18px);
+  }
+
+  .categories .actions {
+    gap: 7px;
+  }
+
+  .categories .actions .btn {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+  .band {
+    padding-inline: 12px;
+  }
+
+  [data-contrast='true'] .band {
+    padding-inline: 28px;
+  }
+}
+
+.categories-review {
+  --tall: min(24cqw, 92px);
+  display: grid;
+  gap: 10px;
+}
+
+.categories-review .band.missed {
+  color: #fff;
+}
+
+.categories-guide {
+  --tall: 74px;
+  display: grid;
+  gap: 8px;
+}
+
+.categories-guide > div:last-child {
+  --tall: 38px;
+  --round: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.categories-guide > div:last-child .band {
+  padding: 4px 1px;
+  /* On a small phone, as large as the longest fits. */
+  font-size: clamp(10px, 5vw - 4.4px, 15px);
+}

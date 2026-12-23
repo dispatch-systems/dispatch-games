@@ -1,0 +1,77 @@
+.solo {
+  display: grid;
+  place-items: start center;
+  min-height: 100dvh;
+  /* Where the tallest is in the middle, so that none of a few steps begins higher than another. */
+  padding: max(32px, 50dvh - 330px) 20px 32px;
+  background: light-dark(#ffc63d, #5137ac);
+}
+
+.solo > div {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 440px;
+  padding: 40px;
+  border-radius: 34px;
+  background: var(--bg);
+}
+
+/* A long short code in it goes on a second line on the smallest phones. */
+.solo .btn {
+  text-align: center;
+  white-space: normal;
+}
+
+.prev {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-height: 44px;
+  margin: -10px 0 -8px -6px;
+  padding-right: 10px;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  gap: 6px;
+}
+
+.steps i {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.steps .on {
+  background: var(--coral);
+}
+
+@media (max-width: 720px) {
+  .solo {
+    place-items: start stretch;
+    padding: 70px 0 0;
+  }
+
+  .solo > div {
+    align-content: start;
+    max-width: none;
+    min-height: calc(100dvh - 70px);
+    padding: 30px 24px;
+    border-radius: 32px 32px 0 0;
+  }
+}
+
+/* A phone with its keyboard up has little room, and the button is to be seen over it. */
+@media (max-width: 720px) and (max-height: 500px) {
+  .solo {
+    padding-top: 16px;
+  }
+
+  .solo > div {
+    min-height: calc(100dvh - 16px);
+  }
+}

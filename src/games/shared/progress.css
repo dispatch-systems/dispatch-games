@@ -1,0 +1,57 @@
+.progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 650;
+}
+
+.progress span {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.progress > div:nth-child(2) {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  max-width: 300px;
+}
+
+.progress i {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+}
+
+.progress .now {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.progress > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.progress svg {
+  color: #cc8500;
+  fill: #ffc63d;
+}
+
+@container (max-width: 590px) {
+  .progress {
+    gap: 12px;
+    font-size: 14px;
+  }
+
+  .progress > div:nth-child(2) {
+    gap: 5px;
+  }
+
+  .progress i {
+    height: 8px;
+  }
+}

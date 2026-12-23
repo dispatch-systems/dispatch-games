@@ -1,0 +1,217 @@
+/* A shape is one color, and what is cut off it another. */
+.slice {
+  --whole: #ff7560;
+  --off: #23bcb0;
+  --on-off: #14201f;
+  --board: min(50cqw, 100cqh - 80px, 640px);
+  --apart: clamp(36px, 7cqw, 90px);
+  height: 100%;
+}
+
+.slice :is(.whole, .piece polygon) {
+  fill: var(--whole);
+}
+
+.slice .piece {
+  transform: translate(var(--x), var(--y));
+  animation: part 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.slice .piece.off polygon {
+  fill: var(--off);
+  animation: turn 0.45s;
+}
+
+.slice .piece text {
+  fill: #14201f;
+  /* Its piece's color behind it, where a narrow piece leaves it no room. */
+  stroke: var(--whole);
+  stroke-width: 70px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 250px;
+  font-weight: 800;
+  letter-spacing: -5px;
+  text-anchor: middle;
+  animation: labelled 0.45s;
+}
+
+.slice .piece.off text {
+  fill: var(--on-off);
+  stroke: var(--off);
+}
+
+.slice line {
+  stroke: var(--ink);
+  stroke-width: 35;
+  stroke-linecap: round;
+  stroke-dasharray: 10 90;
+}
+
+.slice circle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 50;
+}
+
+@keyframes part {
+  from {
+    transform: none;
+  }
+}
+
+@keyframes turn {
+  from {
+    fill: var(--whole);
+  }
+}
+
+@keyframes labelled {
+  0%,
+  45% {
+    opacity: 0;
+  }
+}
+
+.slice .board {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: visible;
+  user-select: none;
+}
+
+.beside .board[data-cut] {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.beside .board[data-cut='true'] {
+  cursor: default;
+}
+
+.balance > div {
+  position: relative;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--track);
+}
+
+.balance > [data-cut='true'] {
+  background: var(--whole);
+}
+
+.balance i {
+  display: block;
+  height: 100%;
+  border-radius: 9px 0 0 9px;
+  background: var(--off);
+  transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.balance b {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2.5px var(--bg);
+}
+
+.balance p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 13px;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.balance strong {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+@container (max-width: 590px) {
+  .slice .beside .board {
+    justify-self: center;
+    width: min(100%, max(220px, 100cqh - 350px));
+  }
+
+  .slice .foot {
+    gap: 14px;
+    /* What follows a cut doesn't move the shape. */
+    min-height: 212px;
+  }
+}
+
+/* A short phone, or one whose browser leaves it little. */
+@container (max-width: 590px) and (max-height: 540px) {
+  .slice .beside .board {
+    width: 204px;
+  }
+
+  .slice .foot {
+    min-height: 200px;
+  }
+}
+
+.slice-review {
+  --whole: #fff;
+  --off: #5a1c12;
+  --on-off: #fff;
+  --tile: #ffffff42;
+  height: auto;
+  color: var(--ink);
+}
+
+.slice-review .rounds .board {
+  justify-self: center;
+  width: min(82%, 400px, max(230px, 100dvh - 400px));
+}
+
+.slice-review button svg {
+  width: min(100%, 56px);
+  overflow: visible;
+}
+
+.slice-review button :is(.piece, polygon) {
+  animation: none;
+}
+
+.slice-review button b svg {
+  width: 14px;
+}
+
+.slice-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  height: auto;
+  padding: 18px 26px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.slice-guide > svg {
+  width: 35%;
+  overflow: visible;
+}
+
+.slice-guide > .lucide {
+  width: 28px;
+}
+
+.slice-guide .piece text {
+  font-size: 420px;
+}
+
+.slice-guide line {
+  stroke-width: 70;
+  stroke-dasharray: 10 170;
+}
+
+.slice-guide circle {
+  stroke-width: 90;
+}

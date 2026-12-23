@@ -1,0 +1,225 @@
+.app > .play {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 24px;
+  /* What the bar leaves. */
+  min-height: calc(100dvh - 76px);
+  max-width: 1236px;
+  padding-top: 14px;
+  padding-bottom: 28px;
+}
+
+.play > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.play > header h1 {
+  overflow: clip visible;
+  font-size: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play > header > .btn {
+  padding-left: 10px;
+}
+
+.play > header > div {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+}
+
+.play > header [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+/* A game has all the room there is, and sizes itself by it. It lies over that room, as a row that
+   held it would try it at another height first, and all of it would be sized twice at each touch.
+   Safari before 18.2 loses its place where it lies over the row itself. */
+.play:has(> .room) {
+  grid-template-rows: auto minmax(420px, 1fr);
+}
+
+.room {
+  position: relative;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+/* Between the page's buttons and the game, which may come down to the page's very edge. It takes no
+   room of the game's, and stays in sight where the page scrolls. */
+.stage > .error {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  width: fit-content;
+  height: 20px;
+  margin: -16px auto -4px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.over {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 52px;
+}
+
+.review {
+  display: grid;
+  align-items: center;
+  align-self: stretch;
+  min-height: min(640px, 100dvh - 150px);
+  padding: 40px;
+  border-radius: 36px;
+  color: var(--ink);
+  container-type: inline-size;
+}
+
+.result {
+  display: grid;
+  gap: 12px;
+}
+
+.result p {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  color: var(--dim);
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.result p b {
+  color: var(--ink);
+  font-size: 132px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.result dl {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 1279px) {
+  .play > header > div span {
+    display: none;
+  }
+
+  .play > header > div .btn {
+    width: 44px;
+    padding: 0;
+  }
+}
+
+/* A game needs the height more than the page's own bar and tabs do. */
+@media (max-width: 720px), (max-height: 820px) {
+  .app:has(> .play) > .bar {
+    display: none;
+  }
+
+  .app > .play {
+    min-height: 100dvh;
+  }
+
+  /* Nothing has to be kept clear of them, and a page kept so jumps as its buttons get focus. */
+  html:has(.play) {
+    scroll-padding: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .over {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .review {
+    min-height: 0;
+    padding: 24px 20px;
+    border-radius: 28px;
+  }
+
+  .result p b {
+    font-size: 70px;
+  }
+
+  .result dl div {
+    padding: 9px 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .app > .play {
+    gap: 12px;
+    padding: 10px 14px 14px;
+  }
+
+  .play > header {
+    gap: 6px;
+  }
+
+  .play > header h1 {
+    font-size: 24px;
+  }
+
+  .play > header > .btn {
+    width: 40px;
+    padding: 0;
+  }
+
+  .play > header > .btn span {
+    display: none;
+  }
+
+  .play > header > div {
+    gap: 0;
+  }
+
+  .play > header .btn {
+    min-height: 40px;
+    box-shadow: none;
+  }
+
+  .play > header > div .btn {
+    width: 42px;
+  }
+}
+
+/* In a dashboard a game that is over has the tabs under it again. */
+@media (max-width: 720px) {
+  .framed .app:has(> .play > .over) > .bar {
+    display: flex;
+  }
+
+  .framed .play:has(> .over) {
+    padding-bottom: 104px;
+  }
+}
+
+/* The smallest phones, which the longest name leaves no room beside it on. */
+@media (max-width: 370px) {
+  .play > header h1 {
+    font-size: 21px;
+  }
+
+  .play > header > .btn,
+  .play > header > div .btn {
+    width: 34px;
+  }
+}

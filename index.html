@@ -8,6 +8,10 @@
     />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <!-- What an invite looks like where it is sent. -->
+    <meta property="og:title" content="Dispatch Games" />
+    <meta property="og:image" content="https://games.dspdispatch.com/share.png" />
     <link
       rel="preload"
       href="/src/site/font/bricolage-grotesque.woff2"
@@ -15,7 +19,32 @@
       type="font/woff2"
       crossorigin
     />
+    <!-- The one cover that isn't in the script. -->
+    <link rel="preload" href="/src/games/pin_city/cover.svg" as="image" type="image/svg+xml" />
     <title>Dispatch Games</title>
+    <script>
+      // Without one of its scripts or its style, which the build marks, the page is blank or bare.
+      // It is loaded again, each time later. What is loaded after them has `part.ts`.
+      const missed = ({ target }) => {
+        if (target.dataset?.needed === undefined) return;
+        // Of all that didn't come, the first has it loaded again.
+        removeEventListener('error', missed, true);
+        const times = history.state?.times ?? 0;
+        history.replaceState({ ...history.state, times: times + 1 }, '');
+        setTimeout(() => location.reload(), 1000 * 2 ** Math.min(times, 5));
+      };
+      addEventListener('error', missed, true);
+      // In a dashboard it is light or dark as that last was, before anything is drawn.
+      if (self !== top) {
+        document.documentElement.className = 'framed';
+        try {
+          const theme = JSON.parse(localStorage.getItem('theme'));
+          if (theme) document.documentElement.className += ` on-${theme}`;
+        } catch {
+          // It says soon.
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

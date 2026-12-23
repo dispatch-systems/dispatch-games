@@ -1,0 +1,87 @@
+.pin-city {
+  --apart: clamp(28px, 4cqw, 60px);
+  --board: max(300px, min(100cqw - 300px - var(--apart), (100cqh - 80px) * 1.568, 1080px));
+  height: 100%;
+}
+
+.pin-city .beside > div {
+  grid-template-columns: var(--board) minmax(0, 300px);
+}
+
+.pin-city .map[data-open='true'] {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.pin-city .away {
+  margin-top: -8px;
+  color: var(--dim);
+  font-size: 18px;
+  font-weight: 650;
+}
+
+@container (max-width: 590px) {
+  .pin-city .beside > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Room for two lines, so a long name never moves the map. */
+  .pin-city .beside h2 {
+    display: grid;
+    align-items: end;
+    min-height: 2.24em;
+    margin: 8px 0 34px;
+  }
+
+  .pin-city .foot {
+    min-height: 190px;
+    margin-top: 28px;
+  }
+}
+
+/* A short phone, or one whose browser leaves it little. */
+@container (max-width: 590px) and (max-height: 640px) {
+  .pin-city .progress {
+    margin-bottom: 12px;
+  }
+
+  .pin-city .beside h2 {
+    margin: 2px 0 14px;
+    font-size: 22px;
+  }
+
+  .pin-city .foot {
+    min-height: 140px;
+    margin-top: 14px;
+  }
+
+  .pin-city .scored {
+    gap: 10px;
+  }
+
+  .pin-city .scored p:first-child {
+    font-size: 46px;
+  }
+}
+
+/* On its own green, the land as it is on its cover. */
+.pin-city-review .map {
+  --land: #bfe9d0;
+  --lit: #fff;
+  --sea: #0f7f5a;
+  --pin: #ef4a35;
+  --mark: #15151d;
+  --on-mark: #fff;
+  --pin-size: 34px;
+  margin-top: 14px;
+}
+
+.pin-city-guide {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.pin-city-guide .map {
+  --sea: var(--soft);
+}

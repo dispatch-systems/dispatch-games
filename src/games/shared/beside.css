@@ -1,0 +1,102 @@
+/* A game sizes its own `--board` by the room there is. */
+.beside {
+  display: grid;
+  align-items: safe center;
+  height: 100%;
+  overflow: auto;
+}
+
+.beside > div {
+  display: grid;
+  grid-template:
+    'progress progress' auto
+    'board ask' 1fr
+    'board foot' 1.3fr / var(--board) minmax(0, 320px);
+  gap: 0 var(--apart);
+  justify-content: center;
+  margin: auto;
+}
+
+.beside .progress {
+  grid-area: progress;
+  margin-bottom: clamp(14px, 4cqh, 36px);
+}
+
+.beside h2 {
+  grid-area: ask;
+  align-self: end;
+  margin-bottom: 24px;
+  font-size: clamp(28px, 3.2cqw, 38px);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.beside .board {
+  grid-area: board;
+}
+
+.beside .foot {
+  display: grid;
+  grid-area: foot;
+  align-content: start;
+  gap: 24px;
+}
+
+.scored {
+  display: grid;
+  gap: 20px;
+}
+
+.scored p:first-child {
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+.scored small {
+  color: var(--dim);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* A phone held sideways. */
+@container (max-height: 420px) {
+  .beside h2 {
+    margin-bottom: 12px;
+    font-size: 24px;
+  }
+
+  .beside .foot,
+  .scored {
+    gap: 10px;
+  }
+
+  .scored p:first-child {
+    font-size: 46px;
+  }
+}
+
+@container (max-width: 590px) {
+  .beside > div {
+    grid-template: 'progress' auto 'ask' auto 'board' auto 'foot' auto / minmax(0, 1fr);
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .beside h2 {
+    margin: 0;
+    font-size: 26px;
+    text-align: center;
+  }
+
+  .scored {
+    gap: 14px;
+    text-align: center;
+  }
+
+  .scored p:first-child {
+    font-size: 58px;
+  }
+}

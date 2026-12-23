@@ -1,0 +1,40 @@
+/* How a game is played: its steps, one after another. */
+.steps-guide {
+  display: grid;
+  gap: 18px;
+  counter-reset: step;
+}
+
+.steps-guide li {
+  position: relative;
+  padding-left: 42px;
+}
+
+.steps-guide li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--over);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.steps-guide h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+.steps-guide p {
+  color: var(--dim);
+  text-wrap: pretty;
+}

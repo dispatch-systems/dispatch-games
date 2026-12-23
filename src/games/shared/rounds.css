@@ -1,0 +1,69 @@
+.rounds {
+  display: grid;
+  gap: 24px;
+}
+
+.rounds header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rounds header span {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.rounds > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rounds button {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  align-content: center;
+  min-height: 60px;
+  padding: 10px 4px 8px;
+  border-radius: 14px;
+  background: var(--tile, #ffffff1f);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.rounds [aria-pressed='true'] {
+  outline: 3px solid currentColor;
+}
+
+.rounds b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+@container (max-width: 480px) {
+  .rounds {
+    gap: 16px;
+  }
+
+  .rounds h2 {
+    font-size: 21px;
+  }
+
+  .rounds > div:last-child {
+    gap: 6px;
+  }
+
+  .rounds button {
+    font-size: 12.5px;
+  }
+
+  .rounds b {
+    font-size: 17px;
+  }
+}
