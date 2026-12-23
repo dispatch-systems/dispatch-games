@@ -182,6 +182,9 @@ i {
 .btn.danger {
   background: #b42332;
   color: #fff;
+  /* It may name a DSP by a long short code. */
+  white-space: normal;
+  text-align: center;
 }
 
 .btn:active {
@@ -359,18 +362,21 @@ i {
 
 .dsp-chip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   min-height: 52px;
   font-weight: 600;
 }
 
+/* Below the code where a long one leaves it no room for a word. */
 .dsp-chip span {
+  flex: 1 1 6em;
   min-width: 0;
 }
 
 .dsp-chip .code-box {
-  max-width: 60%;
+  max-width: 100%;
 }
 
 .dsp-chip .link {
