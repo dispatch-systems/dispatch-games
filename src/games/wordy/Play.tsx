@@ -35,7 +35,9 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
     setSending(true);
     const after = await send('guess', { word: typed }).catch(() => undefined);
     setSending(false);
-    if (!after) setLetters({ [board.turn]: typed });
+    // The word stays where it wasn't sent, and where another tab was ahead with another.
+    if (!after?.guesses.some(({ word }) => word === typed))
+      setLetters({ [after?.turn ?? board.turn]: typed });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {

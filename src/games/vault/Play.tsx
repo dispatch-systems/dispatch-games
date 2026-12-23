@@ -43,7 +43,9 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
     setSending(true);
     const after = await send('guess', { code }).catch(() => undefined);
     setSending(false);
-    if (!after) setEntries({ [guesses.length]: entry });
+    // The code stays where it wasn't sent, and where another tab was ahead with another.
+    if (!after?.guesses.some((guess) => guess.code === code))
+      setEntries({ [(after ?? board).guesses.length]: entry });
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
