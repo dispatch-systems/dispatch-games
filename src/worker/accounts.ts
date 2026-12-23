@@ -123,7 +123,7 @@ export async function sure(db: D1Database, { id }: Player, sent: Sent, now: numb
 }
 
 const person = async (sent: Sent) => ({
-  username: names.username(sent),
+  username: await names.username(sent),
   first: names.personName(sent, 'first'),
   last: names.personName(sent, 'last'),
   password: await lock(names.password(sent)),
@@ -147,15 +147,15 @@ export async function join(db: D1Database, sent: Sent, now: number): Promise<Kno
   return { id, password };
 }
 
-const dspSaid = (sent: Sent) => ({
+const dspSaid = async (sent: Sent) => ({
   code: names.code(sent),
-  name: names.dspName(sent),
+  name: await names.dspName(sent),
   station: names.station(sent),
 });
 
 /** Refuses what a DSP can't be called, before its owner has gone on to the rest. */
 export async function checkDsp(db: D1Database, sent: Sent) {
-  const { code } = dspSaid(sent);
+  const { code } = await dspSaid(sent);
   if (await db.prepare('SELECT 1 FROM dsps WHERE code=?').bind(code).first())
     throw new Fault('code_taken', 409);
 }
@@ -163,7 +163,7 @@ export async function checkDsp(db: D1Database, sent: Sent) {
 /** Makes a DSP, and its owner of whoever proved an address. */
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
-  const dsp = dspSaid(sent);
+  const dsp = await dspSaid(sent);
   const { username, first, last, password } = await person(sent);
   const pass = await digest(String(sent.pass));
   const invite = short(6);
@@ -282,7 +282,7 @@ export async function changePassword(db: D1Database, player: Player, sent: Sent,
 
 /** Changes what a player is called. */
 export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, now: number) {
-  const username = names.username(sent);
+  const username = await names.username(sent);
   const [first, last] = [names.personName(sent, 'first'), names.personName(sent, 'last')];
   await named(db, dsp.id, username, () =>
     db
@@ -299,7 +299,7 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
 export async function move(db: D1Database, player: Player, sent: Sent, now: number) {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
-  const username = sent.username === undefined ? player.username : names.username(sent);
+  const username = sent.username === undefined ? player.username : await names.username(sent);
   const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
       db

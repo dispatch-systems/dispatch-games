@@ -54,7 +54,7 @@ export async function renamePlayer(
   now: number,
 ) {
   const mate = await managed(db, player, id);
-  const username = names.username(sent);
+  const username = await names.username(sent);
   await named(db, player.dsp.id, username, () =>
     db
       .prepare('UPDATE players SET username=? WHERE id=? AND dsp=?')
@@ -142,7 +142,7 @@ export async function replaceInvite(db: D1Database, player: Player) {
  * other DSPs know it by. */
 export async function editDsp(db: D1Database, player: Player, sent: Sent) {
   only(player, 'owner');
-  const wanted = { name: names.dspName(sent), station: names.station(sent) };
+  const wanted = { name: await names.dspName(sent), station: names.station(sent) };
   const { dsp } = player;
   // Its own code may be one that is no longer given out.
   const code = String(sent.code).trim().toUpperCase() === dsp.code ? dsp.code : names.code(sent);
