@@ -2,6 +2,9 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import './sheet.css';
 
+/** The longest between the two taps of a double one, in milliseconds. */
+const DOUBLE = 300;
+
 /** A small page over this one: in the middle of a wide screen, and from the foot of a phone's. */
 export function Sheet({
   title,
@@ -27,9 +30,20 @@ export function Sheet({
       shown.close();
     };
   }, []);
+  // The second of two quick taps is for what was there before it, not for what it now asks.
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = performance.now();
+  }, [title]);
+  const isEarly = ({ timeStamp }: MouseEvent) => timeStamp - since.current < DOUBLE;
+  const press = (event: MouseEvent) => {
+    if (!isEarly(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   // What is around it is the dialog itself, as its content covers all of the rest.
   const outside = (event: MouseEvent) => {
-    if (event.target === dialog.current) close();
+    if (event.target === dialog.current && !isEarly(event)) close();
   };
   return (
     <dialog
@@ -37,6 +51,7 @@ export function Sheet({
       className="sheet"
       tabIndex={-1}
       aria-label={title}
+      onClickCapture={press}
       onMouseDown={outside}
       onCancel={(event) => {
         event.preventDefault();
