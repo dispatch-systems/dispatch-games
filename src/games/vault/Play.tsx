@@ -115,7 +115,7 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
             <Key
               key={key}
               aria-label={key === 'Backspace' ? 'Delete' : undefined}
-              press={() => void press(key)}
+              onPress={() => void press(key)}
             >
               {key === 'Backspace' ? <Delete size={24} /> : key}
             </Key>

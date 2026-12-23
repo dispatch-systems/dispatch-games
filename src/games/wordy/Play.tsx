@@ -117,14 +117,14 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
                 key={letter}
                 className={keys.get(letter)}
                 aria-label={said(letter, keys.get(letter))}
-                press={() => void press(letter)}
+                onPress={() => void press(letter)}
               >
                 {letter}
                 {contrast && <Sign mark={keys.get(letter)} />}
               </Key>
             ))}
             {row === 2 && (
-              <Key className="wide" aria-label="Delete" press={() => void press('Backspace')}>
+              <Key className="wide" aria-label="Delete" onPress={() => void press('Backspace')}>
                 <Delete size={20} />
               </Key>
             )}
