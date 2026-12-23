@@ -1,8 +1,5 @@
-// Made once: `toLocaleString` can make its own each time, which takes longer than all it is for.
-const numbers = new Intl.NumberFormat('en-US');
-
-/** A number, as it is read: 1,280. */
-export const num = (n: number) => numbers.format(n);
+/** A whole number, as it is read: 1,280. Not by `Intl`, which takes a slow phone 70 ms to start. */
+export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 /** A place: 1st, 22nd, 113th. */
 export function nth(n: number) {

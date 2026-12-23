@@ -92,18 +92,11 @@ const Line = memo(({ mate, manage }: { mate: Mate; manage?: (mate: Mate) => void
   </li>
 ));
 
-// Made once, as making one takes longer than all it is for.
-const thisYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-const before = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
-
 /** A day of this year, or of another: Dec 4, or Dec 4, 2025. */
 function on(time: number) {
-  const day = new Date(time);
-  const now = new Date();
-  if (day.toDateString() === now.toDateString()) return 'today';
-  return (day.getFullYear() === now.getFullYear() ? thisYear : before).format(day);
+  const day = new Date(time).toDateString();
+  const today = new Date().toDateString();
+  if (day === today) return 'today';
+  const [, month, date, year] = day.split(' ');
+  return `${month} ${Number(date)}${today.endsWith(year!) ? '' : `, ${year}`}`;
 }
