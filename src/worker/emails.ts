@@ -10,7 +10,7 @@ const TRIES = 5;
 const A_DAY = 5;
 /** The most sent in a day to everyone together. */
 const ALL_DAY = 1000;
-const SENT = 'SELECT coalesce(sum(sent), 0) AS today FROM codes';
+const SENT = 'SELECT coalesce(sum(sent), 0) FROM codes';
 /** How long a proven address may be used for. */
 const PROVEN = 60 * MINUTE;
 
@@ -32,9 +32,15 @@ export async function sendCode(env: Env, address: string, now: number) {
     .bind(address, await digest(address + code), now, day)
     .run();
   if (!meta.changes) {
-    const sent = await env.DB.prepare(`${SENT} WHERE day=?`).bind(day).first<number>('today');
-    if (sent! >= ALL_DAY) console.error(`${ALL_DAY} codes were sent today, so no more are.`);
-    throw new Fault('too_many_codes', 429);
+    const row = await env.DB.prepare(
+      `SELECT (${SENT} WHERE day=?1) AS today, (SELECT sent_at FROM codes WHERE email=?2) AS last`,
+    )
+      .bind(day, address)
+      .first<{ today: number; last: number | null }>();
+    if (row!.today >= ALL_DAY) console.error(`${ALL_DAY} codes were sent today, so no more are.`);
+    // One sent a moment ago is still there to be used.
+    const isThere = (row!.last ?? 0) > now - MINUTE;
+    throw new Fault(isThere ? 'too_many_codes' : 'no_more_codes', 429);
   }
   await env.EMAIL.send({
     from: { name: 'Dispatch Games', email: env.MAIL_FROM },

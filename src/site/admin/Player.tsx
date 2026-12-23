@@ -10,13 +10,18 @@ interface One {
   close: () => void;
 }
 
-export const NewUsername = ({ id, username, close, done }: One & { done: () => void }) => (
+export const NewUsername = ({
+  id,
+  username,
+  close,
+  done,
+}: One & { done: (username: string) => void }) => (
   <Sheet title="Change username" close={close}>
     <Form
       action="Save"
       send={async (said) => {
         await ask(`/admin/players/${id}/username`, said);
-        done();
+        done(said.username!.trim());
         close();
       }}
     >

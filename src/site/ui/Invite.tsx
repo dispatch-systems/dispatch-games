@@ -1,20 +1,12 @@
-import { Copy, Printer } from 'lucide-react';
+import { Copy, Printer, Share2 } from 'lucide-react';
 import { memo, useState, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
-import type { Players } from '../../api.ts';
-import { useAsked } from '../asked.ts';
 import { Link } from '../route.tsx';
 import './invite.css';
 
 /** The address of a DSP's invite, for whoever may invite. */
 export const inviteTo = (dsp: { code: string }, invite: string) =>
   `${location.origin}/${dsp.code.toLowerCase()}/${invite}`;
-
-/** The end of the DSP's invite link, once it is known. */
-export function useInvite() {
-  const { answer, ...asked } = useAsked<Players>('/players', 60_000);
-  return { invite: answer?.invite, ...asked };
-}
 
 export const Qr = memo(({ of }: { of: string }) => (
   <img
@@ -24,7 +16,7 @@ export const Qr = memo(({ of }: { of: string }) => (
   />
 ));
 
-/** A link as a picture to scan, as it reads, and to copy. */
+/** A link as a picture to scan, as it reads, to send and to copy. */
 export function Share({ link, children }: { link: string; children?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   const copy = () =>
@@ -37,8 +29,19 @@ export function Share({ link, children }: { link: string; children?: ReactNode }
     <div className="share">
       <Qr of={link} />
       <div className="url">{link.replace(/^https?:\/\//, '')}</div>
+      {navigator.canShare?.({ url: link }) && (
+        <button
+          type="button"
+          className="btn second send"
+          // They may think better of it.
+          onClick={() => void navigator.share({ url: link }).catch(() => undefined)}
+        >
+          <Share2 size={18} />
+          Share
+        </button>
+      )}
       <div className={children ? 'pair' : undefined}>
-        <button type="button" className="btn second" onClick={() => void copy()}>
+        <button type="button" className="btn second" aria-live="polite" onClick={() => void copy()}>
           <Copy size={18} />
           {copied ? 'Copied' : 'Copy link'}
         </button>
@@ -49,14 +52,11 @@ export function Share({ link, children }: { link: string; children?: ReactNode }
 }
 
 /** A DSP's invite. */
-export function Invite({ dsp, invite }: { dsp: { code: string }; invite?: string }) {
-  if (!invite) return <div className="share" />;
-  return (
-    <Share link={inviteTo(dsp, invite)}>
-      <Link className="btn second" to="/poster">
-        <Printer size={18} />
-        Print
-      </Link>
-    </Share>
-  );
-}
+export const Invite = ({ dsp, invite }: { dsp: { code: string }; invite: string }) => (
+  <Share link={inviteTo(dsp, invite)}>
+    <Link className="btn second" to="/poster">
+      <Printer size={18} />
+      Print
+    </Link>
+  </Share>
+);

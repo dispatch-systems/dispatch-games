@@ -17,7 +17,7 @@ export async function part<Part>(load: () => Promise<Part>): Promise<Part> {
     if (Date.now() - reloaded < 60_000 || !(await isReachable())) throw failure;
     // They have gone on to another page by now.
     if (location.pathname !== pathname) throw failure;
-    history.replaceState({ reloaded: Date.now() }, '');
+    history.replaceState({ ...history.state, reloaded: Date.now() }, '');
     location.reload();
     return new Promise<never>(() => undefined);
   }

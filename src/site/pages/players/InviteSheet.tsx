@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
 import { changeAt } from '../../asked.ts';
-import { askAs, useToday } from '../../session.ts';
+import { askAs, change, useToday } from '../../session.ts';
 import { Form } from '../../ui/Form.tsx';
 import { Invite } from '../../ui/Invite.tsx';
 import { Sheet } from '../../ui/Sheet.tsx';
 
-export function InviteSheet({ everyone, close }: { everyone: Players; close: () => void }) {
+export function InviteSheet({ everyone, close }: { everyone?: Players; close: () => void }) {
   const { me } = useToday();
   const [replacing, setReplacing] = useState(false);
   if (replacing)
@@ -22,6 +22,7 @@ export function InviteSheet({ everyone, close }: { everyone: Players; close: () 
               askAs<Pick<Players, 'invite'>>('/invite', {}),
             );
             amend('/players', (now: Players) => ({ ...now, invite }));
+            change({ dsp: { ...me.dsp, invite } });
             setReplacing(false);
           }}
         />
@@ -29,8 +30,13 @@ export function InviteSheet({ everyone, close }: { everyone: Players; close: () 
     );
   return (
     <Sheet title="Invite" close={close}>
-      <Invite dsp={me.dsp} invite={everyone.invite} />
-      <button type="button" className="link" onClick={() => setReplacing(true)}>
+      <Invite dsp={me.dsp} invite={(everyone ?? me.dsp).invite!} />
+      <button
+        type="button"
+        className="link"
+        disabled={!everyone}
+        onClick={() => setReplacing(true)}
+      >
         Replace link
       </button>
     </Sheet>

@@ -1,8 +1,10 @@
 import { ChevronLeft, Printer } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import type { Players } from '../../api.ts';
+import { useAsked } from '../asked.ts';
 import { Elsewhere, Link } from '../route.tsx';
 import { useToday } from '../session.ts';
-import { inviteTo, Qr, useInvite } from '../ui/Invite.tsx';
+import { inviteTo, Qr } from '../ui/Invite.tsx';
 import { Retry } from '../ui/Unreachable.tsx';
 import { daily } from './Home.tsx';
 import './poster.css';
@@ -11,7 +13,9 @@ import './poster.css';
 export default function Poster() {
   const today = useToday();
   const { dsp, role } = today.me;
-  const { invite, failed, again } = useInvite();
+  // It may have been replaced since the day was read, and paper stays up.
+  const { answer, failed, again } = useAsked<Players>('/players', 60_000);
+  const invite = answer?.invite;
   const asked = useRef(false);
   useEffect(() => {
     if (!invite || asked.current) return;

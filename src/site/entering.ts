@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import type { Today } from '../api.ts';
 import { ask, Refusal } from './ask.ts';
 import { enter } from './session.ts';
 
@@ -11,16 +12,17 @@ export function useEntering() {
     sent: object,
     by: Record<'code' | 'username' | 'password', string>,
   ) => {
+    let day: Partial<Today>;
     try {
-      await ask(path, sent);
+      day = await ask(path, sent);
     } catch (failure) {
       const isRefused = failure instanceof Refusal;
       if (!isRefused) lost.current = true;
       if (!isRefused || !lost.current) throw failure;
-      await ask('/sign-in', by).catch((why: unknown) => {
+      day = await ask('/sign-in', by).catch((why: unknown) => {
         throw why instanceof Refusal ? failure : why;
       });
     }
-    await enter();
+    await enter(day);
   };
 }

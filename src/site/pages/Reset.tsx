@@ -1,4 +1,5 @@
 import { through, useAsked } from '../asked.ts';
+import { resetAt } from '../early.ts';
 import { useEntering } from '../entering.ts';
 import { go, Link } from '../route.tsx';
 import { Field, Form } from '../ui/Form.tsx';
@@ -7,14 +8,14 @@ import { Unreachable } from '../ui/Unreachable.tsx';
 
 /** Where a reset link leads: a new password, for whoever a manager made it for. */
 export function Reset({ token }: { token: string }) {
-  const path = `/resets/${encodeURIComponent(token)}`;
+  const path = resetAt(token);
   const { answer, failed, again } = useAsked<{ username: string; code: string; name: string }>(
     path,
     60_000,
   );
   const enterBy = useEntering();
   if (failed === 'no_reset') return <Ended />;
-  if (!answer) return failed ? <Unreachable again={again} /> : null;
+  if (!answer) return failed ? <Unreachable again={again} /> : <Solo />;
   return (
     <Solo>
       <DspChip dsp={answer} big />
@@ -24,7 +25,7 @@ export function Reset({ token }: { token: string }) {
         send={async ({ password = '' }) => {
           const { code, username } = answer;
           await through(path, enterBy(path, { password }, { code, username, password }));
-          go('/', { instead: true });
+          return () => go('/', { instead: true });
         }}
       >
         <Field
@@ -34,7 +35,13 @@ export function Reset({ token }: { token: string }) {
           readOnly
           autoComplete="username"
         />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" />
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          autoFocus
+        />
       </Form>
     </Solo>
   );

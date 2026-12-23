@@ -9,7 +9,6 @@ import { Join } from './pages/Join.tsx';
 import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
-import { Forgot } from './pages/Forgot.tsx';
 import { afterPaint } from './paint.ts';
 import { part } from './part.ts';
 import { Elsewhere, usePath } from './route.tsx';
@@ -22,9 +21,12 @@ const LATER = {
   profile: () => import('./pages/Profile.tsx'),
   poster: () => import('./pages/Poster.tsx'),
   claim: () => import('./pages/Claim.tsx'),
+  invite: () => import('./pages/InviteTeam.tsx'),
+  forgot: () => import('./pages/Forgot.tsx'),
 };
 const Admin = lazy(() => part(() => import('./admin/Admin.tsx')));
 const Claim = lazy(() => part(LATER.claim));
+const Forgot = lazy(() => part(LATER.forgot));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
 const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);
@@ -42,6 +44,7 @@ const PAGES: Record<string, ComponentType> = {
   players: lazy(() => part(LATER.players)),
   profile: lazy(() => part(LATER.profile)),
   poster: lazy(() => part(LATER.poster)),
+  invite: lazy(() => part(LATER.invite)),
 };
 
 const gameAt = (first: string) => GAMES.find((game) => addressOf(game) === `/${first}`);
@@ -49,7 +52,7 @@ const gameAt = (first: string) => GAMES.find((game) => addressOf(game) === `/${f
 /** The page of an address, for whoever is here. */
 export function App() {
   const session = useSession();
-  const [first = '', second] = usePath();
+  const [first = '', second, third] = usePath();
   const playing = session.is === 'player';
   const game = gameAt(first);
   useEffect(() => {
@@ -60,16 +63,24 @@ export function App() {
   useEffect(() => {
     if (playing) afterPaint(() => void allAhead(next));
   }, [playing, next]);
+  // Whoever isn't on a link may have a DSP to claim, or a password to find.
+  const entering = session.is === 'nobody' && !second;
+  useEffect(() => {
+    if (entering) afterPaint(() => void [LATER.claim, LATER.invite, LATER.forgot].map(ahead));
+  }, [entering]);
 
   if (first === 'admin') return <Admin />;
-  if (first === 'claim') return <Claim />;
+  if (first === 'claim') return <Claim step={second} />;
   if (first === 'r' && second) return <Reset key={second} token={second} />;
-  if (second) return <Join key={second} code={first} invite={second} />;
+  // An invite of the DSP they are at already leads Home, though it was replaced since.
+  const isHere = playing && first.toUpperCase() === session.today.me.dsp.code;
+  if (second && first !== 'forgot' && !isHere)
+    return <Join key={second} code={first} invite={second} known={!!third} />;
   if (session.is === 'unknown') return session.failed && <Unreachable again={reload} />;
   if (session.is === 'removed') return <Removed me={session.me} />;
   if (session.is === 'nobody') {
     if (!first) return <Front />;
-    if (first === 'forgot') return <Forgot />;
+    if (first === 'forgot') return <Forgot step={second} />;
     // Any other address is a DSP's, or a page to come to once signed in.
     const own = first === 'sign-in' || first in PAGES || game;
     return <SignIn key={first} code={own ? undefined : first} />;
@@ -78,7 +89,8 @@ export function App() {
   return (
     // Nothing on a page is left there for someone else.
     <Fragment key={whose(session.today.me)}>
-      {game ? <Play key={game.id} id={game.id} /> : Page ? <Page /> : <Elsewhere to="/" />}
+      {game ? <Play key={game.id} id={game.id} /> : Page ? <Page /> : <Home />}
+      {!game && !Page && <Elsewhere to="/" />}
     </Fragment>
   );
 }

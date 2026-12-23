@@ -184,3 +184,10 @@ html {
     font-size: 14px;
   }
 }
+
+/* A phone's tabs would lie over what is typed, where its keyboard leaves so little room. */
+@media (max-width: 720px) and (max-height: 500px) {
+  .app:has(.field input:focus) .bar nav {
+    display: none;
+  }
+}

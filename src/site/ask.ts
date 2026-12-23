@@ -10,6 +10,9 @@ export class Refusal extends Error {
   }
 }
 
+export const isRefused = (failure: unknown, code: string) =>
+  failure instanceof Refusal && failure.code === code;
+
 const WAIT = 10_000;
 
 /** Asks the API for what is at `path`, or sends it something. Meant for the player `by`, it is

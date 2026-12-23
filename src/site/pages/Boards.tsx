@@ -80,7 +80,11 @@ export function Boards() {
       {failed ? (
         <Retry again={again} />
       ) : (
-        seen && <Standings {...seen.board} without={seen.without} />
+        seen && (
+          <div className={answer ? undefined : 'before'}>
+            <Standings {...seen.board} without={seen.without} />
+          </div>
+        )
       )}
     </Page>
   );

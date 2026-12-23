@@ -2,9 +2,17 @@ import { englishDataset, englishRecommendedTransformers, RegExpMatcher } from 'o
 import { DAILY } from '../games/servers.ts';
 import { Fault } from './fault.ts';
 
-const swears = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
+/** Names of people, which have a swear word in them or read like one. */
+const PEOPLE =
+  'analilia analise cumming cummings cummins dickens dickerson dickey dickinson dickman dickson dikshit fagan fagin fukuda fukui fukumoto fukunaga fukushima harshit hooker kikel penistone pissarro shitara slutsky twatson vandyke wankowski';
+const { blacklistedTerms, whitelistedTerms = [] } = englishDataset.build();
+const swears = new RegExpMatcher({
+  blacklistedTerms,
+  whitelistedTerms: [...whitelistedTerms, ...PEOPLE.split(' ')],
+  ...englishRecommendedTransformers,
+});
 /** What is as likely a part of someone's name, such as Glasscock, or of an innocent word. */
-const DOUBTFUL = /cock|cum|dick|fag|nazi|nig|porn|puss|rape|sex|slut|tit|twat|wank/;
+const DOUBTFUL = /cock|cum|dick|fag|hooker|nazi|nig|porn|puss|rape|sex|slut|tit|twat|wank/;
 const DIGITS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' };
 /** Without what is put between letters to get a word past, or in place of them. */
 const plain = (name: string) => name.replace(/[^a-z0-9]/gi, '');
@@ -18,6 +26,7 @@ const TAKEN = new Set([
   'forgot',
   'games',
   'help',
+  'invite',
   'join',
   'leaderboards',
   'players',
@@ -75,7 +84,7 @@ export function code(from: Said) {
 }
 
 export function dspName(from: Said) {
-  const name = said(from, 'name', /^[\p{L}\p{M}\p{N}&.,'’()/ -]{2,60}$/u);
+  const name = said(from, 'name', /^[\p{L}\p{M}\p{N}&+#!@.,'’()/ -]{2,60}$/u);
   if (swears.hasMatch(name)) throw new Fault('invalid_name', 422);
   return name;
 }

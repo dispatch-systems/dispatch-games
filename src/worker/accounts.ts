@@ -1,4 +1,4 @@
-import type { Player } from '../api.ts';
+import type { Dsp, Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
@@ -17,6 +17,8 @@ const CLAIMS = 5;
  * of them, and its invite lets anyone in. */
 const PLAYERS = 500;
 const EVER = 1000;
+/** How long the end of an invite link is. Whoever guesses one is let in, whichever DSP's it is. */
+export const INVITE = 8;
 
 /** Whether a write failed because someone else has the name. */
 const isTaken = (failure: unknown) =>
@@ -76,23 +78,29 @@ export async function doubt(db: D1Database, player: number, username: string, no
     .run();
 }
 
+/** A short code as someone wrote it, as it is kept. */
+const coding = (code: unknown) => String(code).trim().toUpperCase();
 export const dspByCode = async (db: D1Database, code: unknown) => {
   const row = await db
-    .prepare('SELECT id, code, name, station, invite FROM dsps WHERE code=?')
-    .bind(String(code).toUpperCase())
-    .first<{ id: number; code: string; name: string; station: string; invite: string }>();
+    .prepare('SELECT id, code, name, station FROM dsps WHERE code=?')
+    .bind(coding(code))
+    .first<Dsp & { id: number }>();
   if (!row) throw new Fault('no_dsp', 404);
   return row;
 };
 
-/** The DSP whose invite link this is. */
-export async function invitedTo(db: D1Database, code: unknown, invite: unknown) {
-  const dsp = await dspByCode(db, code);
-  if (dsp.invite !== invite) throw new Fault('no_invite', 404);
-  return dsp;
+/** The DSP whose invite link this is. The short code in the link may be one it had before. */
+export async function invitedTo(db: D1Database, invite: unknown) {
+  const row = await db
+    .prepare('SELECT id, code, name, station, invite FROM dsps WHERE invite=?')
+    .bind(String(invite).toLowerCase())
+    .first<Dsp & { id: number; invite: string }>();
+  if (!row) throw new Fault('no_invite', 404);
+  return row;
 }
 
-/** Tries a password on the one player `which` finds. After too many wrong ones it finds nobody. */
+/** Tries a password on the one player `which` finds. After too many wrong ones it finds nobody. The
+ * wrong ones are forgotten by whoever takes the right one. */
 async function tried(
   db: D1Database,
   which: string,
@@ -110,19 +118,19 @@ async function tried(
     .first<Known>();
   if (!row) return undefined;
   if (!(await unlocks(String(password), row.password))) throw new Fault('wrong_password', 422);
-  await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(row.id).run();
   return row;
 }
 
 /** The player whose username and password these are. */
 export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
-  const dsp = await dspByCode(db, sent.code);
-  const who = [dsp.id, String(sent.username).trim()];
-  const player = await tried(db, 'dsp=?3 AND username=?4', who, sent, now);
+  const username = String(sent.username).trim();
+  const which = 'dsp=(SELECT id FROM dsps WHERE code=?3) AND username=?4';
+  const player = await tried(db, which, [coding(sent.code), username], sent, now);
   if (player) return player;
+  const { id } = await dspByCode(db, sent.code);
   const known = await db
     .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
-    .bind(...who)
+    .bind(id, username)
     .first();
   throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
 }
@@ -131,6 +139,7 @@ export async function whose(db: D1Database, sent: Sent, now: number): Promise<Kn
 export async function sure(db: D1Database, { id }: Player, sent: Sent, now: number) {
   const player = await tried(db, 'id=?3', [id], sent, now);
   if (!player) throw new Fault('too_many_tries', 429);
+  await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(id).run();
   return player;
 }
 
@@ -164,7 +173,7 @@ const LETS_IN = `EXISTS (SELECT 1 FROM dsps WHERE id=?1 AND invite=?2) AND (
 
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
-  const dsp = await invitedTo(db, sent.code, sent.invite);
+  const dsp = await invitedTo(db, sent.invite);
   const { username, first, last, password: said } = person(sent);
   await admit(db, dsp.id, username);
   const password = await lock(said);
@@ -178,7 +187,7 @@ export async function join(db: D1Database, sent: Sent, now: number): Promise<Kno
       .first<{ id: number }>(),
   );
   if (!made) {
-    await invitedTo(db, sent.code, sent.invite);
+    await invitedTo(db, sent.invite);
     throw new Fault('dsp_full', 409);
   }
   await doubt(db, made.id, username, now);
@@ -205,7 +214,7 @@ export async function claim(db: D1Database, sent: Sent, now: number): Promise<Kn
   const { username, first, last, password: said } = person(sent);
   const password = await lock(said);
   const pass = await digest(String(sent.pass));
-  const invite = short(6);
+  const invite = short(INVITE);
   const made = await coded(
     db.batch<{ id: number }>([
       // The pass is spent here, and only by an address with claims left.
@@ -286,7 +295,7 @@ export async function resetByEmail(db: D1Database, sent: Sent, now: number) {
     .prepare('SELECT id FROM players WHERE dsp=? AND email=?')
     .bind(dsp.id, address)
     .first<{ id: number }>();
-  if (!row) throw new Fault('no_player', 404);
+  if (!row) throw new Fault('changed', 409);
   const password = await lock(names.password(sent));
   await spend(db, sent.pass);
   return renew(db, row.id, password, 'email=?3', address);
@@ -336,7 +345,7 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
  * an invite lets anyone in. They join it now. Their scores go along, and what they earned for the
  * DSP they leave stays in its total. */
 export async function move(db: D1Database, player: Player, sent: Sent, now: number) {
-  const dsp = await invitedTo(db, sent.code, sent.invite);
+  const dsp = await invitedTo(db, sent.invite);
   if (dsp.id === player.dsp.id && !player.removed) return;
   const username = sent.username === undefined ? player.username : names.username(sent);
   if (player.role === 'owner') throw new Fault('owner', 409);
@@ -368,7 +377,7 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
     ]),
   );
   if (!moved!.meta.changes) {
-    await invitedTo(db, sent.code, sent.invite);
+    await invitedTo(db, sent.invite);
     await admit(db, dsp.id, username, player.id);
     throw new Fault('changed', 409);
   }

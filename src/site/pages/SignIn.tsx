@@ -1,44 +1,38 @@
 import { useEffect, useState } from 'react';
 import type { Dsp } from '../../api.ts';
-import { ask } from '../ask.ts';
+import { ask, Refusal } from '../ask.ts';
 import { Link } from '../route.tsx';
 import { enter, lastDsp } from '../session.ts';
 import { Field, Form } from '../ui/Form.tsx';
 import { DspChip, Solo } from '../ui/Solo.tsx';
 
-/** Signs in at the DSP of `code`, or at the last one here. */
-export function SignIn({ code, back = '/' }: { code?: string; back?: string | (() => void) }) {
-  const [dsp, setDsp] = useState(() => {
+/** Signs in at the DSP of `code`, or at the last one here, or `at` one they were invited to. */
+export function SignIn({ code, at, back = '/' }: { code?: string; at?: Dsp; back?: string }) {
+  const [dsp, setDsp] = useState<Pick<Dsp, 'code' | 'name'> | undefined>(() => {
     const last = lastDsp();
-    return !code || code.toUpperCase() === last?.code ? last : undefined;
+    const asked = code?.toUpperCase();
+    return !asked || asked === last?.code ? (last ?? at) : { code: asked, name: '' };
   });
-  // The code to look up, until they give one themselves.
-  const [given, setGiven] = useState(dsp ? undefined : code);
+  const unnamed = dsp?.name === '' && dsp.code;
   useEffect(() => {
-    if (!given) return;
+    if (!unnamed) return;
     let wanted = true;
-    ask<Dsp>(`/dsps/${encodeURIComponent(given)}`).then(
+    ask<Dsp>(`/dsps/${encodeURIComponent(unnamed)}`).then(
       (found) => wanted && setDsp(found),
-      () => undefined,
+      // There is none, unless it only can't be asked.
+      (failure) => wanted && failure instanceof Refusal && setDsp(undefined),
     );
     return () => {
       wanted = false;
     };
-  }, [given]);
+  }, [unnamed]);
 
   return (
     <Solo back={back}>
       <h1>Sign in</h1>
       {dsp && (
         <DspChip dsp={dsp}>
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              setGiven(undefined);
-              setDsp(undefined);
-            }}
-          >
+          <button type="button" className="link" onClick={() => setDsp(undefined)}>
             Change
           </button>
         </DspChip>
@@ -46,23 +40,27 @@ export function SignIn({ code, back = '/' }: { code?: string; back?: string | ((
       <Form
         action="Sign in"
         send={async (said) => {
-          await ask('/sign-in', { code: dsp?.code, ...said });
-          await enter();
+          await enter(await ask('/sign-in', { code: dsp?.code, ...said }));
         }}
       >
         {!dsp && (
           <Field
             label="DSP short code"
             name="code"
-            defaultValue={given}
-            onInput={() => setGiven(undefined)}
             className="upper"
             maxLength={16}
             autoCapitalize="characters"
             autoComplete="organization"
+            autoFocus
           />
         )}
-        <Field label="Username" name="username" maxLength={16} autoComplete="username" />
+        <Field
+          label="Username"
+          name="username"
+          maxLength={16}
+          autoComplete="username"
+          autoFocus={!!dsp}
+        />
         <Field label="Password" name="password" type="password" autoComplete="current-password" />
       </Form>
       <Link className="link" to="/forgot">

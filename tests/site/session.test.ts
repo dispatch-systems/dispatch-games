@@ -24,7 +24,14 @@ const player = (id: number): Player => ({
   last: '',
   role: 'manager',
   removed: false,
-  dsp: { id, code: `D${id}`, name: `D${id}`, station: 'DNX4', verified: true },
+  dsp: {
+    id,
+    code: `D${id}`,
+    name: `D${id}`,
+    station: 'DNX4',
+    verified: true,
+    invite: `invite${id}`,
+  },
 });
 const day = (id: number, wordy = board(0)): Today => ({
   me: player(id),
@@ -496,8 +503,8 @@ test('a change whose answer is lost has the page ask how it is', async () => {
   site.tell('/players', { ann: 'player' });
   const change = () => failure(site.changeAt('/players', site.askAs('/ann/remove', {})));
   const refused = change();
-  await asked('/ann/remove').answer({ error: 'no_player' }, 404);
-  expect(await refused).toBe('no_player');
+  await asked('/ann/remove').answer({ error: 'gone' }, 404);
+  expect(await refused).toBe('gone');
   expect(waiting).toEqual([]);
   const lost = change();
   await asked('/ann/remove').fail();

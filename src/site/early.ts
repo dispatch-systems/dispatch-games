@@ -13,3 +13,23 @@ export const early = signedInAs() ? askToday() : undefined;
 early?.asked.catch(() => undefined);
 // The game that is opened by its address, too.
 if (early) void loadScreensAt(location.pathname);
+
+/** What the API is asked of an invite, and of a link to a new password. */
+export const inviteAt = (code: string, invite: string) => `/dsps/${code}/${invite}`;
+export const resetAt = (token: string) => `/resets/${token}`;
+
+/** What a link opened the site for, asked for as early. */
+let linked = opened(location.pathname.split('/').filter(Boolean));
+function opened([first, second]: string[]) {
+  if (!first || !second || first === 'claim' || first === 'forgot') return undefined;
+  const path = first === 'r' ? resetAt(second) : inviteAt(first, second);
+  const asked = ask(path);
+  asked.catch(() => undefined);
+  return { path, asked };
+}
+/** Asks for what is at `path`, unless it was as the site opened and nobody has had the answer. */
+export function askLinked(path: string) {
+  const early = linked;
+  linked = undefined;
+  return early?.path === path ? early.asked : ask(path);
+}

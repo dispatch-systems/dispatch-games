@@ -3,32 +3,20 @@ import type { ReactNode } from 'react';
 import { Link } from '../route.tsx';
 import './solo.css';
 
-/** A page with one thing to do. `back` is the page before it, or goes to the step before. */
-export function Solo({ back, children }: { back?: string | (() => void); children: ReactNode }) {
-  const label = (
-    <>
-      <ChevronLeft size={20} />
-      Back
-    </>
-  );
-  return (
-    <main className="solo">
-      <div>
-        {typeof back === 'string' && (
-          <Link className="prev" to={back}>
-            {label}
-          </Link>
-        )}
-        {typeof back === 'function' && (
-          <button type="button" className="prev" onClick={back}>
-            {label}
-          </button>
-        )}
-        {children}
-      </div>
-    </main>
-  );
-}
+/** A page with one thing to do, or with nothing until that is known. `back` is the page before it. */
+export const Solo = ({ back, children }: { back?: string; children?: ReactNode }) => (
+  <main className="solo">
+    <div>
+      {back && (
+        <Link className="prev" to={back} back>
+          <ChevronLeft size={20} />
+          Back
+        </Link>
+      )}
+      {children}
+    </div>
+  </main>
+);
 
 /** Which of a few steps this is. */
 export function Steps({ at, of }: { at: number; of: number }) {

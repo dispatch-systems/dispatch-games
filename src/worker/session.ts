@@ -37,18 +37,25 @@ export interface Known {
   password: string;
 }
 
-/** Signs a player in, and gives the cookies that keep them so. What the cookie begins with is the
- * same in all of a player's browsers, and nobody else can tell it. A password changed since they were
- * known signs everyone out, so it keeps them out too. */
-export async function signIn(db: D1Database, { id, password }: Known, now: number) {
+/** Signs a player in, and gives who they are, the cookies that keep them so, and what `reads` asked
+ * of the database, which is a trip away. What the cookie begins with is the same in all of a player's
+ * browsers, and nobody else can tell it. A password changed since they were known signs everyone out,
+ * so it keeps them out too. */
+export async function signIn(
+  db: D1Database,
+  { id, password }: Known,
+  now: number,
+  reads: (who: Who) => D1PreparedStatement[] = () => [],
+) {
   const value = `${await digest(`${id} ${password}`)}.${token()}`;
-  const [made] = await db.batch([
+  const key = await digest(value);
+  const [made, , , whose, ...read] = await db.batch([
     db
       .prepare(
         `INSERT INTO sessions (token, player, renewed_at)
          SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
       )
-      .bind(await digest(value), now, id, password),
+      .bind(key, now, id, password),
     db
       .prepare(
         `DELETE FROM sessions WHERE token IN (
@@ -56,9 +63,15 @@ export async function signIn(db: D1Database, { id, password }: Known, now: numbe
          )`,
       )
       .bind(id),
+    // The wrong passwords before it are forgotten.
+    db
+      .prepare('UPDATE players SET tries=0 WHERE id=? AND password=? AND tries>0')
+      .bind(id, password),
+    sessionAt(db, key, now),
+    ...reads(byId({ id })),
   ]);
   if (!made!.meta.changes) throw new Fault('wrong_password', 422);
-  return kept(value, id);
+  return { player: playerOf(whose!)!.player, read, cookies: kept(value, id) };
 }
 
 function sessionOf(request: Request) {
@@ -93,6 +106,33 @@ export const byId = ({ id }: { id: number }) => found(id, '?1');
 /** By the session a request sent, before anyone knows whose it is, if it is anyone's. */
 const bySession = (key: string) => found(key, '(SELECT player FROM sessions WHERE token=?1)');
 
+/** Reads a session, and whose it is. */
+const sessionAt = (db: D1Database, key: string, now: number) =>
+  db
+    .prepare(
+      `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
+         player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
+         dsps.station, dsps.verified, iif(player.role='player', NULL, dsps.invite) AS invite,
+         session.renewed_at AS renewed
+       FROM sessions session JOIN players player ON player.id=session.player
+       JOIN dsps ON dsps.id=player.dsp
+       WHERE session.token=? AND session.renewed_at>?`,
+    )
+    .bind(key, now - LASTS * DAY);
+
+function playerOf({ results: [row] }: D1Result) {
+  if (!row) return undefined;
+  const { renewed, removed, dsp, code, name, station, verified, invite, ...rest } = row as Omit<
+    Player,
+    'removed' | 'dsp'
+  > &
+    Pick<Player['dsp'], 'code' | 'name' | 'station' | 'invite'> &
+    Record<'removed' | 'dsp' | 'verified' | 'renewed', number>;
+  const at = { id: dsp, code, name, station, verified: !!verified, invite };
+  const player: Player = { ...rest, removed: !!removed, dsp: at };
+  return { player, renewed };
+}
+
 /** Who sent the request, and the cookies to renew theirs with when that is due. The database is a
  * trip away, so what `reads` asks of it goes along, and is given only once someone is signed in. */
 export async function signedIn(
@@ -103,26 +143,10 @@ export async function signedIn(
 ) {
   const value = sessionOf(request);
   const key = await digest(value);
-  const session = db
-    .prepare(
-      `SELECT player.id, player.username, player.first_name AS first, player.last_name AS last,
-         player.role, player.removed_at IS NOT NULL AS removed, player.dsp, dsps.code, dsps.name,
-         dsps.station, dsps.verified, session.renewed_at AS renewed
-       FROM sessions session JOIN players player ON player.id=session.player
-       JOIN dsps ON dsps.id=player.dsp
-       WHERE session.token=? AND session.renewed_at>?`,
-    )
-    .bind(key, now - LASTS * DAY);
-  const [whose, ...read] = await db.batch([session, ...reads(bySession(key))]);
-  const row = whose!.results[0] as
-    | (Omit<Player, 'removed' | 'dsp'> &
-        Pick<Player['dsp'], 'code' | 'name' | 'station'> &
-        Record<'removed' | 'dsp' | 'verified' | 'renewed', number>)
-    | undefined;
-  if (!row) throw new Fault('signed_out', 401);
-  const { renewed, removed, dsp: id, code, name, station, verified, ...rest } = row;
-  const dsp = { id, code, name, station, verified: !!verified };
-  const player: Player = { ...rest, removed: !!removed, dsp };
+  const [whose, ...read] = await db.batch([sessionAt(db, key, now), ...reads(bySession(key))]);
+  const found = playerOf(whose!);
+  if (!found) throw new Fault('signed_out', 401);
+  const { player, renewed } = found;
   meantFor(request, player.id);
   if (renewed > now - RENEW) return { player, read };
   await db.prepare('UPDATE sessions SET renewed_at=? WHERE token=?').bind(now, key).run();

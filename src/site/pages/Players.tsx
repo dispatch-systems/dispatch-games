@@ -71,8 +71,8 @@ export default function Players() {
           </ul>
         </>
       )}
-      {answer && open === 'invite' && <InviteSheet everyone={answer} close={close} />}
-      {answer && open === 'edit' && <EditDsp everyone={answer} close={close} />}
+      {open === 'invite' && <InviteSheet everyone={answer} close={close} />}
+      {open === 'edit' && <EditDsp everyone={answer} close={close} />}
       {typeof open === 'object' && <Manage mate={open} close={close} />}
     </Page>
   );

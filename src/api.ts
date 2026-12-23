@@ -9,7 +9,15 @@ export interface Player {
   role: 'owner' | 'manager' | 'player';
   /** Removed from the DSP, and signed in only to move to another or to go. */
   removed: boolean;
-  dsp: { id: number; code: string; name: string; station: string; verified: boolean };
+  dsp: {
+    id: number;
+    code: string;
+    name: string;
+    station: string;
+    verified: boolean;
+    /** The end of its invite link, for its owner and managers. */
+    invite: string | null;
+  };
 }
 
 /** Where a player's score of a day stands, at their station and among all DSPs. */

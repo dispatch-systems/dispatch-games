@@ -132,9 +132,15 @@ export async function load({ asked, by } = askToday()): Promise<Today> {
 /** The same, where nothing waits for it. */
 export const reload = () => void load().catch(() => undefined);
 
-/** Reads the day of whoever has just come to be signed in. Where that can't be, it is all there
- * is left to ask for: what let them in may work only once. */
-export async function enter() {
+/** Shows the day of whoever has just come to be signed in, which what let them in answers with, or
+ * reads it. Where that can't be, it is all there is left to ask for: what let them in may work only
+ * once. */
+export async function enter(day: Partial<Today> = {}) {
+  if (day.me) {
+    outdated = reads;
+    loaded = Date.now();
+    return set({ is: 'player', today: day as Today });
+  }
   try {
     await load();
   } catch (failure) {
@@ -181,16 +187,19 @@ export function change(me: Partial<Player>) {
     set({ is: 'player', today: { ...session.today, me: { ...session.today.me, ...me } } });
 }
 
-/** Signs out here. */
+/** Signs out here, to where the next one signs in. */
 export async function signOut() {
   await askAs('/sign-out', {});
   set({ is: 'nobody' });
+  go('/sign-in', { instead: true });
 }
 
 /** Deletes something and the account with it, where the API says it was right to. */
 export async function deleteWith(path: string, sent: object) {
   await askAs(path, sent);
   set({ is: 'nobody' });
+  keep('dsp', undefined);
+  go('/', { instead: true });
 }
 
 /** Reads the day again when it turns, and when someone comes back to it after a while. */
