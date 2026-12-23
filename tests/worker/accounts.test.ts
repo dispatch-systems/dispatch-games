@@ -71,6 +71,26 @@ test('a DSP is claimed with an emailed code, and its people join by its link', a
   expect(late).toMatchObject({ status: 404, error: 'no_invite' });
 });
 
+test('a username someone has gets one that is free and may be used', async () => {
+  const { code, invite } = await makeDsp();
+  const join = (username: string) =>
+    new Browser().post('/api/join', { code, invite, username, password: 'drivers24' });
+  const names = {
+    Dan: 'Dan2',
+    Dan2026: 'Dan2027',
+    '009': '010',
+    // Past what a number holds exactly.
+    '9007199254740992': '9007199254740993',
+    Christopher_Lees: 'Christopher_Lee2',
+    abc9999999999999: 'abc9999999910000',
+  };
+  for (const [username, free] of Object.entries(names)) {
+    expect(await join(username)).toEqual({ status: 200 });
+    expect(await join(username)).toMatchObject({ error: 'username_taken', free });
+    expect(await join(free)).toEqual({ status: 200 });
+  }
+});
+
 test('a code that is held goes to nobody else, and whose it is can be asked about', async () => {
   const first = await claim(new Browser());
   const other = new Browser();

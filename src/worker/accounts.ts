@@ -28,17 +28,22 @@ export const coded = <T>(write: Promise<T>) =>
     throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
   });
 
-/** A username like `name` that nobody at the DSP has. */
+/** A username like `name` that nobody at the DSP has: counted on from the number it ends in, and no
+ * longer than one may be. */
 async function free(db: D1Database, dsp: number, name: string) {
-  const base = name.replace(/\d+$/, '').slice(0, 13);
+  const [, base = '', number = ''] = /^(.*?)(\d{0,4})$/.exec(name) ?? [];
+  const counted = (count: number) => {
+    const end = String(count).padStart(number.length, '0');
+    return base.slice(0, 16 - end.length) + end;
+  };
   const { results } = await db
     .prepare("SELECT username FROM players WHERE dsp=? AND username LIKE ? ESCAPE '\\'")
-    .bind(dsp, `${base.replaceAll('_', '\\_')}%`)
+    .bind(dsp, `${base.slice(0, 11).replaceAll('_', '\\_')}%`)
     .all<{ username: string }>();
   const had = new Set(results.map(({ username }) => username.toLowerCase()));
-  let next = Number(/\d+$/.exec(name)?.[0] ?? 1) + 1;
-  while (had.has(`${base}${next}`.toLowerCase())) next++;
-  return `${base}${next}`;
+  let next = Number(number || 1) + 1;
+  while (had.has(counted(next).toLowerCase())) next++;
+  return counted(next);
 }
 
 const taken = async (db: D1Database, dsp: number, username: string) =>
