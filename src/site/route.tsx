@@ -14,7 +14,8 @@ let fresh = false;
 /** The page's address, as its parts. The page before stays up until the next is loaded. */
 export function usePath() {
   const [path, setPath] = useState(location.pathname);
-  useEffect(() => {
+  // Before any effect of the page itself, which may go elsewhere as soon as it shows.
+  useLayoutEffect(() => {
     const change = () => startTransition(() => setPath(location.pathname));
     const back = () => {
       fresh = false;
