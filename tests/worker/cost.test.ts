@@ -10,6 +10,8 @@ beforeAll(fillLists);
  * index is one more. A row written costs what a thousand read do. */
 function counted() {
   const rows = { read: 0, written: 0 };
+  /** What was asked, as a board is written after the answer has gone. */
+  const asked: Promise<unknown>[] = [];
   const count = <T>(result: D1Result<T>) => {
     rows.read += result.meta.rows_read;
     rows.written += result.meta.rows_written;
@@ -17,7 +19,11 @@ function counted() {
   };
   const real = new WeakMap<object, D1PreparedStatement>();
   const prepared = (statement: D1PreparedStatement) => {
-    const all = async () => count(await statement.all());
+    const all = () => {
+      const found = statement.all().then(count);
+      asked.push(found);
+      return found;
+    };
     const same = {
       bind: (...given: unknown[]) => prepared(statement.bind(...given)),
       all,
@@ -31,7 +37,7 @@ function counted() {
     prepare: (sql: string) => prepared(DB.prepare(sql)),
     batch: async (all: object[]) => (await DB.batch(all.map((each) => real.get(each)!))).map(count),
   };
-  return { rows, db: db as unknown as D1Database };
+  return { rows, asked, db: db as unknown as D1Database };
 }
 
 /** `count` verified DSPs at a station, each of twenty players who scored in every game today, this
@@ -112,12 +118,13 @@ test("a player's day reads and writes as many rows as are written here", async (
   // The day is drawn, and another copy of the Worker has read it.
   await player.today();
 
-  const { rows, db } = counted();
+  const { rows, asked, db } = counted();
   player.db = db;
   /** The rows it took to do something. */
   const cost = async (does: () => Promise<unknown>) => {
     const before = { ...rows };
     await does();
+    await Promise.all(asked.splice(0));
     return { read: rows.read - before.read, written: rows.written - before.written };
   };
 
@@ -156,8 +163,8 @@ test("a player's day reads and writes as many rows as are written here", async (
   expect({ opening, moves, finishing, coming, boards }).toEqual({
     opening: { read: 180, written: 0 },
     moves: { read: 299, written: 29 },
-    finishing: { read: 9233, written: 90 },
-    coming: { read: 7919, written: 7 },
-    boards: { read: 9170, written: 23 },
+    finishing: { read: 9239, written: 96 },
+    coming: { read: 7924, written: 12 },
+    boards: { read: 9165, written: 18 },
   });
 });

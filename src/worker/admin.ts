@@ -121,13 +121,15 @@ type DspRow = Omit<AdminDsp, 'verified' | 'waiting' | 'wanted'> & {
 };
 type ReportRow = Omit<Report, 'dsp'> & { dsp: number; code: string; name: string };
 
+/** Only where the statement before it in the batch changed something. */
+const IF_DONE = 'WHERE changes()>0';
 /** Writes down what was done. */
-const noted = (db: D1Database, action: string, subject: string, now: number) =>
+const noted = (db: D1Database, action: string, subject: string, now: number, where = '') =>
   db
-    .prepare('INSERT INTO admin_log (action, subject, created_at) VALUES (?, ?, ?)')
+    .prepare(`INSERT INTO admin_log (action, subject, created_at) SELECT ?, ?, ? ${where}`)
     .bind(action, subject, now);
 /** Has the boards made again, for what changes on them. */
-const ended = (db: D1Database) => db.prepare('DELETE FROM boards');
+const ended = (db: D1Database, where = '') => db.prepare(`DELETE FROM boards ${where}`);
 
 /** What a DSP was called, or asked to be, where the platform owner read it. Its owner may have
  * changed that since, and an answer is to what was read alone. */
@@ -140,15 +142,17 @@ function called({ seen }: Sent) {
 export async function verify(db: D1Database, id: unknown, sent: Sent, now: number) {
   const verified = sent.verified === true;
   const { dsp } = await ownerOf(db, id);
-  const { meta } = await db
-    .prepare(
-      `UPDATE dsps SET verified=?, declined_at=?, wanted=NULL
-       WHERE id=? AND (code, name, station)=(?, ?, ?)`,
-    )
-    .bind(Number(verified), verified ? null : now, dsp.id, ...called(sent))
-    .run();
-  if (!meta.changes) throw new Fault('changed', 409);
-  await db.batch([noted(db, verified ? 'verify' : 'unverify', dsp.code, now), ended(db)]);
+  const [done] = await db.batch([
+    db
+      .prepare(
+        `UPDATE dsps SET verified=?, declined_at=?, wanted=NULL
+         WHERE id=? AND (code, name, station)=(?, ?, ?)`,
+      )
+      .bind(Number(verified), verified ? null : now, dsp.id, ...called(sent)),
+    noted(db, verified ? 'verify' : 'unverify', dsp.code, now, IF_DONE),
+    ended(db, IF_DONE),
+  ]);
+  if (!done!.meta.changes) throw new Fault('changed', 409);
 }
 
 /** Lets a verified DSP be called what it asked to be, or not. */
@@ -157,15 +161,16 @@ export async function answerWanted(db: D1Database, id: unknown, sent: Sent, now:
   const { dsp } = await ownerOf(db, id);
   const wanted = `wanted->>'code', wanted->>'name', wanted->>'station'`;
   const change = approved ? `(code, name, station, wanted)=(${wanted}, NULL)` : 'wanted=NULL';
-  const { meta } = await coded(
-    db
-      .prepare(`UPDATE dsps SET ${change} WHERE id=? AND (${wanted})=(?, ?, ?)`)
-      .bind(dsp.id, ...called(sent))
-      .run(),
+  const [done] = await coded(
+    db.batch([
+      db
+        .prepare(`UPDATE dsps SET ${change} WHERE id=? AND (${wanted})=(?, ?, ?)`)
+        .bind(dsp.id, ...called(sent)),
+      noted(db, approved ? 'approve' : 'refuse', dsp.code, now, IF_DONE),
+      ...(approved ? [ended(db, IF_DONE)] : []),
+    ]),
   );
-  if (!meta.changes) throw new Fault('changed', 409);
-  const note = noted(db, approved ? 'approve' : 'refuse', dsp.code, now);
-  await db.batch(approved ? [note, ended(db)] : [note]);
+  if (!done!.meta.changes) throw new Fault('changed', 409);
 }
 
 /** Gives a DSP another short code, as when its own is someone else's. */

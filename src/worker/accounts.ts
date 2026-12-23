@@ -141,8 +141,8 @@ async function admit(db: D1Database, dsp: number, username: string, player = 0) 
   const row = await db
     .prepare(
       `SELECT count(*) AS ever, count(*) - count(removed_at) AS here,
-         max(username=?2 AND id<>?3) AS taken
-       FROM players WHERE dsp=?1`,
+         max(username=?2) AS taken
+       FROM players WHERE dsp=?1 AND id<>?3`,
     )
     .bind(dsp, username, player)
     .first<{ ever: number; here: number; taken: 0 | 1 | null }>();
@@ -150,10 +150,11 @@ async function admit(db: D1Database, dsp: number, username: string, player = 0) 
   if (row!.taken) throw await taken(db, dsp, username);
 }
 
-/** Whether the DSP ?1 still has room as a player is written into it. Many may have been let in at
- * once, or it may be gone. */
-const HAS_ROOM = `EXISTS (SELECT 1 FROM dsps WHERE id=?1) AND (
-  SELECT count(*) - count(removed_at)<${PLAYERS} AND count(*)<${EVER} FROM players WHERE dsp=?1
+/** Whether the DSP ?1 still has the invite ?2, and room, as the player ?3 is written into it. Many
+ * may have been let in at once, the invite replaced, or the DSP deleted. */
+const LETS_IN = `EXISTS (SELECT 1 FROM dsps WHERE id=?1 AND invite=?2) AND (
+  SELECT count(*) - count(removed_at)<${PLAYERS} AND count(*)<${EVER}
+  FROM players WHERE dsp=?1 AND id<>?3
 )`;
 
 /** Makes a player at the DSP whose invite they have. */
@@ -166,9 +167,9 @@ export async function join(db: D1Database, sent: Sent, now: number): Promise<Kno
     db
       .prepare(
         `INSERT INTO players (dsp, username, password, first_name, last_name, created_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${HAS_ROOM} RETURNING id`,
+         SELECT ?1, ?4, ?5, ?6, ?7, ?8 WHERE ${LETS_IN} RETURNING id`,
       )
-      .bind(dsp.id, username, password, first, last, now)
+      .bind(dsp.id, dsp.invite, 0, username, password, first, last, now)
       .first<{ id: number }>(),
   );
   if (!made) {
@@ -339,11 +340,11 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
     db.batch([
       db
         .prepare(
-          `UPDATE players SET dsp=?1, username=?2, role='player', email=NULL, removed_at=NULL,
+          `UPDATE players SET dsp=?1, username=?4, role='player', email=NULL, removed_at=NULL,
              created_at=?5
-           WHERE id=?3 AND dsp=?4 AND role<>'owner' AND ${HAS_ROOM}`,
+           WHERE id=?3 AND dsp=?6 AND role<>'owner' AND ${LETS_IN}`,
         )
-        .bind(dsp.id, username, player.id, player.dsp.id, now),
+        .bind(dsp.id, dsp.invite, player.id, username, now, player.dsp.id),
       db
         .prepare(
           `INSERT INTO moved (dsp, period, game, player, points, share)

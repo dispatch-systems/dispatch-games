@@ -49,15 +49,18 @@ test('one address sends a few codes a minute, and all of them so many a day', as
   expect(sent).toBeLessThan(15);
   // Nobody else at the address is kept from anything by it.
   expect(await browser.get('/api/today')).toMatchObject({ status: 401 });
-  await DB.prepare("INSERT INTO codes VALUES ('the.rest@dsp.test', '', 0, 0, ?, 1000)")
-    .bind(dayAt(Date.now()))
+  await DB.prepare("INSERT INTO codes VALUES ('the.rest@dsp.test', '', 0, 0, ?, ?)")
+    .bind(dayAt(Date.now()), 999 - sent)
     .run();
-  expect(await new Browser().post('/api/email', { email: 'late@dsp.test' })).toMatchObject({
-    status: 429,
-    error: 'too_many_codes',
-  });
-  expect(mail).toHaveLength(sent);
-  expect(log).toHaveBeenCalledOnce();
+  // Of three at once for the last one of the day, one is sent.
+  const late = await Promise.all(
+    [1, 2, 3].map((i) => new Browser().post('/api/email', { email: `late${i}@dsp.test` })),
+  );
+  expect(late.filter(({ status }) => status === 429)).toEqual(
+    Array(2).fill({ status: 429, error: 'too_many_codes' }),
+  );
+  expect(mail).toHaveLength(sent + 1);
+  expect(log).toHaveBeenCalledTimes(2);
 });
 
 test('a player who asks for too much is refused, and the others at their address are not', async () => {
@@ -148,8 +151,8 @@ test('a DSP has five hundred players, and as many again removed from it', async 
     )
       .bind(count, id, removed)
       .run();
-  const join = (username: string) =>
-    new Browser().post('/api/join', { code, invite, username, password: 'drivers24' });
+  const join = (username: string, browser = new Browser()) =>
+    browser.post('/api/join', { code, invite, username, password: 'drivers24' });
   const full = { status: 409, error: 'dsp_full' };
   await add(500, null);
   expect(await join('late')).toMatchObject(full);
@@ -159,13 +162,16 @@ test('a DSP has five hundred players, and as many again removed from it', async 
     .bind(id)
     .run();
   expect(await join('Many8')).toMatchObject({ error: 'username_taken', free: 'Many501' });
-  expect(await join('late')).toEqual({ status: 200 });
+  const late = new Browser();
+  expect(await join('late', late)).toEqual({ status: 200 });
 
   await add(499, 1);
   await DB.prepare("UPDATE players SET removed_at=1 WHERE dsp=? AND username='late'")
     .bind(id)
     .run();
   expect(await join('later')).toMatchObject(full);
+  // Who was there before is no more than there were.
+  expect(await late.post('/api/move', { code, invite })).toEqual({ status: 200 });
 });
 
 test('of many who join or move at once, as many get in as there is room for', async () => {

@@ -480,17 +480,20 @@ test('someone removed may only move, and what they earned stays with the DSP the
   });
 });
 
-test('someone on their way to a DSP as it is deleted is told so, and stays where they are', async () => {
+test.each([
+  ['it is deleted', 'DELETE FROM dsps WHERE id=?', 'no_dsp'],
+  ['its invite is replaced', "UPDATE dsps SET invite='new' WHERE id=?", 'no_invite'],
+])('someone on their way to a DSP as %s is told so, and stays', async (_, happens, code) => {
   const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
   const player = await makePlayer(from.id);
   const { me } = await player.today();
-  // It goes just before the move is written.
+  // Just before the move is written.
   const batch = async (writes: D1PreparedStatement[]) => {
-    await DB.prepare('DELETE FROM dsps WHERE id=?').bind(to.id).run();
+    await DB.prepare(happens).bind(to.id).run();
     return DB.batch(writes);
   };
   const db = { prepare: DB.prepare.bind(DB), batch } as unknown as D1Database;
-  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({ code: 'no_dsp' });
+  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({ code });
   expect((await player.today()).me.dsp.code).toBe(from.code);
 });
 
