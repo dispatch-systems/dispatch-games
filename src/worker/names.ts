@@ -1,9 +1,8 @@
+import { englishDataset, englishRecommendedTransformers, RegExpMatcher } from 'obscenity';
 import { DAILY } from '../games/servers.ts';
 import { Fault } from './fault.ts';
 
-/** Whether a name has a swear in it. The list of them is loaded for the first name that asks, as it
- * is a quarter of what a Worker does to start and few requests give a name. */
-const swears = async (name: string) => (await import('./swears.ts')).swears(name);
+const swears = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
 /** What is as likely a part of someone's name, such as Glasscock, or of an innocent word. */
 const DOUBTFUL = /cock|cum|dick|fag|nazi|nig|porn|puss|rape|sex|slut|tit|twat|wank/;
 const DIGITS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' };
@@ -41,9 +40,9 @@ function said(from: Said, name: string, form: RegExp) {
   return text;
 }
 
-export async function username(from: Said) {
+export function username(from: Said) {
   const name = said(from, 'username', /^[a-z0-9_]{3,16}$/i);
-  if ((await swears(name)) || (await swears(plain(name)))) throw new Fault('bad_username', 422);
+  if (swears.hasMatch(name) || swears.hasMatch(plain(name))) throw new Fault('bad_username', 422);
   return name;
 }
 
@@ -75,9 +74,9 @@ export function code(from: Said) {
   return value;
 }
 
-export async function dspName(from: Said) {
+export function dspName(from: Said) {
   const name = said(from, 'name', /^[\p{L}\p{M}\p{N}&.,'’()/ -]{2,60}$/u);
-  if (await swears(name)) throw new Fault('invalid_name', 422);
+  if (swears.hasMatch(name)) throw new Fault('invalid_name', 422);
   return name;
 }
 
