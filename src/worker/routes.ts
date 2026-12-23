@@ -1,3 +1,4 @@
+import type { Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { DAILY } from '../games/servers.ts';
 import * as accounts from './accounts.ts';
@@ -10,7 +11,7 @@ import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, today } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIE, signedIn, signIn, signOut, type Known, type Player } from './session.ts';
+import { NO_COOKIE, signedIn, signIn, signOut, type Known } from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -72,10 +73,7 @@ const ROUTES: Record<string, Answer> = {
   'GET /api/health': ({ db }) => health(db),
 
   // Playing.
-  'GET /api/today': playing(async ({ db, player, now }) => ({
-    me: player,
-    ...(await today(db, player, now)),
-  })),
+  'GET /api/today': playing(({ db, player, now }) => today(db, player, now)),
   'POST /api/games/:game/:move': playing(({ db, player, now, params, sent }) => {
     const { game = '', move: name = '' } = params;
     if (!Object.hasOwn(DAILY, game) || !Object.hasOwn(DAILY[game]!.moves, name))

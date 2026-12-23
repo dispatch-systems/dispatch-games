@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:workers';
 import worker from '../../src/worker/index.ts';
-import type { Board } from '../../src/worker/plays.ts';
-import type { Row } from '../../src/worker/team.ts';
-import { signIn, type Player } from '../../src/worker/session.ts';
+import type { Board, Player, Row } from '../../src/api.ts';
+import { signIn } from '../../src/worker/session.ts';
 
 const ORIGIN = 'https://games.test';
 export const { DB } = env;

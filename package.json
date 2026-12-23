@@ -20,6 +20,7 @@
     "admin": "node tooling/admin.ts"
   },
   "dependencies": {
+    "lucide-react": "^1.95.0",
     "obscenity": "^0.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

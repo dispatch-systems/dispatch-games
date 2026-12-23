@@ -1,18 +1,7 @@
-import type { Player } from './session.ts';
+import type { Player, Row } from '../api.ts';
 
 /** Every daily game's points together. */
 export const OVERALL = 'overall';
-
-/** Someone on a leaderboard. */
-export interface Row {
-  /** Those level on points share it. */
-  rank: number;
-  name: string;
-  /** What goes under it: a username, or a DSP's short code. */
-  sub: string;
-  points: number;
-  me: boolean;
-}
 
 /** Everyone at the player's DSP who scored in a period, by their first name and last initial
  * where they gave one. */

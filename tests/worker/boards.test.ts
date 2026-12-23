@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { leaderboard, type Leaderboard } from '../../src/worker/boards.ts';
+import type { Leaderboard } from '../../src/api.ts';
+import { leaderboard } from '../../src/worker/boards.ts';
 import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';
 
 const DAY = '2030-01-10';

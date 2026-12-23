@@ -1,8 +1,8 @@
+import type { Leaderboard, Places, Player, Row } from '../api.ts';
 import { DAILY } from '../games/servers.ts';
 import { dayAt, periodsOf } from './clock.ts';
 import { Fault } from './fault.ts';
-import type { Player } from './session.ts';
-import { OVERALL, rows, team, type Row } from './team.ts';
+import { OVERALL, rows, team } from './team.ts';
 
 /** How long a board is shown before it is made again. */
 const FRESH = 60_000;
@@ -32,14 +32,6 @@ interface Which {
   of: 'all' | 'teams' | `station:${string}`;
   period: string;
   game: string;
-}
-
-/** A leaderboard, as someone sees it. */
-export interface Leaderboard {
-  rows: Row[];
-  /** Their own row, or their DSP's, when it isn't among those. It has no place without a score,
-   * and then `scored` is how many of the five their DSP needs have one. */
-  mine: (Pick<Row, 'name' | 'sub' | 'me'> & Partial<Row> & { scored?: number }) | null;
 }
 
 // The order the tables are read in is ours: what one station's costs mustn't grow with the rest.
@@ -161,9 +153,6 @@ async function boards(db: D1Database, wanted: Which[], now: number) {
 /** The place a score has among a board's players: after everyone who did better. */
 const placeOf = ({ steps, count }: Made, points: number) =>
   1 + (steps.find(([score]) => score <= points)?.[1] ?? count);
-
-/** Where a player's scores of a day stand, at their station and among all DSPs. */
-export type Places = { station: number; all: number };
 
 /** The places of each of a player's scores on `day`, by its game. An unverified DSP's have none. */
 export async function places(

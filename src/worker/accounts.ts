@@ -1,9 +1,10 @@
+import type { Player } from '../api.ts';
 import type { Sent } from '../games/daily.ts';
 import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { lock, unlocks } from './passwords.ts';
-import type { Known, Player } from './session.ts';
+import type { Known } from './session.ts';
 import { digest, short } from './tokens.ts';
 
 const MINUTE = 60_000;

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { Overview } from '../../src/worker/admin.ts';
+import type { Overview } from '../../src/api.ts';
 import { move } from '../../src/worker/plays.ts';
 import { digest } from '../../src/worker/tokens.ts';
 import { Browser, DB, drawn, earn, fillLists, makeDsp, makePlayer, meanwhile } from './site.ts';

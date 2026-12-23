@@ -17,7 +17,7 @@ const guess = (day: ReturnType<typeof start>, ...tiles: number[]) =>
 
 test('a board shows sixteen tiles and only the groups found, and scores 25 off a mistake', () => {
   const day = start();
-  expect(day.view()).toMatchObject({ turn: 0, mistakes: 0, groups: [], history: null });
+  expect(day.view()).toMatchObject({ mistakes: 0, groups: [], history: null });
   expect((day.view() as CategoriesBoard).tiles[0]).toBe('Sage');
   const missed = guess(day, 0, 1, 2, 4);
   expect(missed).toMatchObject({ oneAway: true, mistakes: 1, groups: [] });

@@ -1,17 +1,6 @@
+import type { Player } from '../api.ts';
 import { Fault } from './fault.ts';
 import { digest, token } from './tokens.ts';
-
-/** Who is signed in, which the site shows them. */
-export interface Player {
-  id: number;
-  username: string;
-  first: string;
-  last: string;
-  role: 'owner' | 'manager' | 'player';
-  /** Removed from the DSP, and signed in only to move to another or to go. */
-  removed: boolean;
-  dsp: { id: number; code: string; name: string; station: string; verified: boolean };
-}
 
 const COOKIE = '__Host-session';
 const DAY = 86_400_000;
