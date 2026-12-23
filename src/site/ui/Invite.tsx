@@ -51,9 +51,9 @@ export function Share({ link, children }: { link: string; children?: ReactNode }
   );
 }
 
-/** A DSP's invite. */
+/** A DSP's invite. A new link hasn't been copied, though the one before it was. */
 export const Invite = ({ dsp, invite }: { dsp: { code: string }; invite: string }) => (
-  <Share link={inviteTo(dsp, invite)}>
+  <Share key={invite} link={inviteTo(dsp, invite)}>
     <Link className="btn second" to="/poster">
       <Printer size={18} />
       Print
