@@ -190,10 +190,12 @@ test('DSPs are ranked by the average of their best five', async () => {
 test('a finished game says where it stands in the DSP, at the station and among all', async () => {
   await fillLists();
   // Wordy's most is 6, for the first guess.
-  const here = await dspOf([0, 5]);
+  const here = await dspOf([0, 5, 9]);
   await dspOf([6, 7]);
   await dspOf([8], { verified: true, station: 'DKL2' });
-  const fresh = await dspOf([0], {});
+  // Nobody is behind someone who isn't on the boards.
+  const fresh = await dspOf([0, 9], {});
+  await here.players[0]!.post(`/api/players/${here.players[2]!.id}/remove`);
   const play = async (player: Browser) => {
     const { games } = await player.today();
     const { word } = await drawn<{ word: string }>('wordy', DAY);
@@ -204,5 +206,5 @@ test('a finished game says where it stands in the DSP, at the station and among 
   const result = await play(me);
   expect(result).toMatchObject({ rank: 1, places: { station: 2, all: 3 } });
   expect((await me.today()).games.wordy!.result).toEqual(result);
-  expect(await play(fresh.players[0]!)).toMatchObject({ rank: 1, places: null });
+  expect(await play(fresh.players[0]!)).toMatchObject({ rank: 2, places: null });
 });
