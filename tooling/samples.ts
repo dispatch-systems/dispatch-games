@@ -126,8 +126,8 @@ const MEMBERS: [id: string, first: string, last: string, username: string | null
 function link(now: number) {
   db!
     .prepare(
-      `INSERT INTO dispatch_dsps SELECT ?, id, 1, code, name, station, ?, ? FROM dsps
-       WHERE code='NLLG'`,
+      `INSERT INTO dispatch_dsps (id, dsp, is_on, is_told, code, name, station, home, said_at)
+       SELECT ?, id, 1, 1, code, name, station, ?, ? FROM dsps WHERE code='NLLG'`,
     )
     .run(LINKED.id, LINKED.home, now);
   const add = db!.prepare(
