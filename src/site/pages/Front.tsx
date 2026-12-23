@@ -26,6 +26,10 @@ export function Front() {
             Claim your DSP
           </Link>
         </div>
+        <nav>
+          <a href="https://dspdispatch.com/privacy">Privacy</a>
+          <a href="https://dspdispatch.com/terms">Terms</a>
+        </nav>
       </div>
     </main>
   );
