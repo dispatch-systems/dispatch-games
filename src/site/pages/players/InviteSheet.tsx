@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Players } from '../../../api.ts';
 import { amend } from '../../answers.ts';
+import { changeAt } from '../../asked.ts';
 import { askAs, useToday } from '../../session.ts';
 import { Form } from '../../ui/Form.tsx';
 import { Invite } from '../../ui/Invite.tsx';
@@ -16,7 +17,9 @@ export function InviteSheet({ everyone, close }: { everyone: Players; close: () 
         <Form
           action="Replace link"
           send={async () => {
-            const { invite } = await askAs<Pick<Players, 'invite'>>('/invite', {});
+            const { invite } = await changeAt('/players', () =>
+              askAs<Pick<Players, 'invite'>>('/invite', {}),
+            );
             amend('/players', (now: Players) => ({ ...now, invite }));
             setReplacing(false);
           }}

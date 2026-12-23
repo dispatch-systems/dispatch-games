@@ -49,6 +49,17 @@ export function useAsked<Answer>(path: string, fresh = 0) {
   };
 }
 
+/** Has the API change what it answers at `path`. Where its answer is lost it may have, so it is
+ * asked how that is. */
+export async function changeAt<Answer>(path: string, send: () => Promise<Answer>) {
+  try {
+    return await send();
+  } catch (failure) {
+    if (!(failure instanceof Refusal)) void read(path);
+    throw failure;
+  }
+}
+
 /** Shows a change to the answer at `path` while `send` has the API make it. Changes go one after
  * another, as one may undo the one before. After the last of them the API says how it is. */
 export async function showAs<Answer>(
