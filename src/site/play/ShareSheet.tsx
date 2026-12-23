@@ -28,9 +28,15 @@ export function ShareSheet({
     void document.fonts.ready.then(() => {
       if (!here) return;
       draw(on);
-      on.toBlob((blob) => {
-        if (here && blob) setPicture(new File([blob], `${game.name}.png`, { type: TYPE }));
-      }, TYPE);
+      // Making a file of it holds the page up, so the sheet is shown first.
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if (!here) return;
+          on.toBlob((blob) => {
+            if (here && blob) setPicture(new File([blob], `${game.name}.png`, { type: TYPE }));
+          }, TYPE);
+        }),
+      );
     });
     return () => {
       here = false;
