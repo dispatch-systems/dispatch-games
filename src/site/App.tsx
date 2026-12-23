@@ -10,6 +10,7 @@ import { Removed } from './pages/Removed.tsx';
 import { Reset } from './pages/Reset.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { Forgot } from './pages/Forgot.tsx';
+import { afterPaint } from './paint.ts';
 import { part } from './part.ts';
 import { Elsewhere, usePath } from './route.tsx';
 import { reload, useSession, whose } from './session.ts';
@@ -27,8 +28,6 @@ const Claim = lazy(() => part(LATER.claim));
 
 /** Loads one before it is opened. Where it can't, that is left for when it is. */
 const ahead = (load: () => Promise<unknown>) => load().catch(() => undefined);
-/** Does it once what was just drawn is on the screen. */
-const afterPaint = (then: () => unknown) => void requestAnimationFrame(() => setTimeout(then));
 
 /** The pages of whoever is signed in, by their addresses. */
 const PAGES: Record<string, ComponentType> = {
