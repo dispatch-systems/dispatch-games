@@ -152,11 +152,15 @@ export function begin(by: string) {
   if (!isSignedIn()) return set({ is: 'nobody' });
   const today = recall<Today>('today');
   if ((boardOf(today)?.resetsAt ?? 0) > Date.now()) set({ is: 'player', today: today! });
-  // A slow line may have had no room for it beside the site.
-  const asking = early?.catch((failure) => {
-    if (failure instanceof Refusal) throw failure;
-    return ask<Today>('/today');
-  });
+  const asking = early?.then(
+    // Another tab may have signed someone else in since.
+    (day) => (today && whose(today.me) !== whose(day.me) ? ask<Today>('/today') : day),
+    (failure) => {
+      if (failure instanceof Refusal) throw failure;
+      // A slow line may have had no room for it beside the site.
+      return ask<Today>('/today');
+    },
+  );
   load(asking).catch(() => undefined);
 }
 

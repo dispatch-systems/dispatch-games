@@ -153,6 +153,15 @@ test('a day is shown before the API has it only to the build of the site that ke
   expect(shown(site)).toBeDefined();
 });
 
+test('the day asked for as the site loads isn’t taken where someone else is signed in since', async () => {
+  await openAs(2);
+  await open();
+  await asked('/today').answer(day(1));
+  expect(theirs()).toBe(2);
+  await asked('/today').answer(day(2, board(1)));
+  expect(kept.get('today')).toBe(JSON.stringify(day(2, board(1))));
+});
+
 test('an answer that comes once someone else is signed in is nobody’s', async () => {
   const site = await openAs(1);
   const players = failure(site.askAs('/players'));
