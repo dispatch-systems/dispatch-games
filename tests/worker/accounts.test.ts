@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createScheduledController } from 'cloudflare:test';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { move } from '../../src/worker/accounts.ts';
 import worker from '../../src/worker/index.ts';
 import { signIn } from '../../src/worker/session.ts';
 import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
@@ -477,6 +478,20 @@ test('someone removed may only move, and what they earned stays with the DSP the
       { dsp: from.id, points: 11 },
     ],
   });
+});
+
+test('someone on their way to a DSP as it is deleted is told so, and stays where they are', async () => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const player = await makePlayer(from.id);
+  const { me } = await player.today();
+  // It goes just before the move is written.
+  const batch = async (writes: D1PreparedStatement[]) => {
+    await DB.prepare('DELETE FROM dsps WHERE id=?').bind(to.id).run();
+    return DB.batch(writes);
+  };
+  const db = { prepare: DB.prepare.bind(DB), batch } as unknown as D1Database;
+  await expect(move(db, me, { ...to }, Date.now())).rejects.toMatchObject({ code: 'no_dsp' });
+  expect((await player.today()).me.dsp.code).toBe(from.code);
 });
 
 test("an unverified DSP changes its name at once, and a verified one's waits", async () => {

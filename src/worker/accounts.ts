@@ -150,24 +150,33 @@ async function admit(db: D1Database, dsp: number, username: string, player = 0) 
   if (row!.taken) throw await taken(db, dsp, username);
 }
 
+/** Whether the DSP ?1 still has room as a player is written into it. Many may have been let in at
+ * once, or it may be gone. */
+const HAS_ROOM = `EXISTS (SELECT 1 FROM dsps WHERE id=?1) AND (
+  SELECT count(*) - count(removed_at)<${PLAYERS} AND count(*)<${EVER} FROM players WHERE dsp=?1
+)`;
+
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   const { username, first, last, ...said } = await person(sent);
   await admit(db, dsp.id, username);
   const password = await lock(said.password);
-  const { id } = await named(db, dsp.id, username, async () => {
-    const row = await db
+  const made = await named(db, dsp.id, username, () =>
+    db
       .prepare(
         `INSERT INTO players (dsp, username, password, first_name, last_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${HAS_ROOM} RETURNING id`,
       )
       .bind(dsp.id, username, password, first, last, now)
-      .first<{ id: number }>();
-    return row!;
-  });
-  await doubt(db, id, username, now);
-  return { id, password };
+      .first<{ id: number }>(),
+  );
+  if (!made) {
+    await invitedTo(db, sent.code, sent.invite);
+    throw new Fault('dsp_full', 409);
+  }
+  await doubt(db, made.id, username, now);
+  return { id: made.id, password };
 }
 
 const dspSaid = async (sent: Sent) => ({
@@ -330,8 +339,8 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
     db.batch([
       db
         .prepare(
-          `UPDATE players SET dsp=?, username=?, role='player', email=NULL, removed_at=NULL
-           WHERE id=? AND dsp=? AND role<>'owner'`,
+          `UPDATE players SET dsp=?1, username=?2, role='player', email=NULL, removed_at=NULL
+           WHERE id=?3 AND dsp=?4 AND role<>'owner' AND ${HAS_ROOM}`,
         )
         .bind(dsp.id, username, player.id, player.dsp.id),
       db
@@ -351,7 +360,11 @@ export async function move(db: D1Database, player: Player, sent: Sent, now: numb
         .bind(player.id, player.dsp.id),
     ]),
   );
-  if (!moved!.meta.changes) throw new Fault('owner', 409);
+  if (!moved!.meta.changes) {
+    await invitedTo(db, sent.code, sent.invite);
+    await admit(db, dsp.id, username, player.id);
+    throw new Fault(player.role === 'owner' ? 'owner' : 'changed', 409);
+  }
   if (username !== player.username) await doubt(db, player.id, username, now);
 }
 

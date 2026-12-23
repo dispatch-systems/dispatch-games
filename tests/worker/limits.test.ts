@@ -167,3 +167,27 @@ test('a DSP has five hundred players, and as many again removed from it', async 
     .run();
   expect(await join('later')).toMatchObject(full);
 });
+
+test('of many who join or move at once, as many get in as there is room for', async () => {
+  const { id, code, invite } = await makeDsp();
+  await DB.prepare(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<498)
+     INSERT INTO players (dsp, username, password, created_at) SELECT ?, 'many'||i, '', 0 FROM n`,
+  )
+    .bind(id)
+    .run();
+  const elsewhere = await makeDsp();
+  const movers = [await makePlayer(elsewhere.id), await makePlayer(elsewhere.id)];
+  const answers = await Promise.all([
+    ...movers.map((mover) => mover.post('/api/move', { code, invite })),
+    ...['one', 'two', 'three'].map((username) =>
+      new Browser().post('/api/join', { code, invite, username, password: 'drivers24' }),
+    ),
+  ]);
+  const refused = answers.filter(({ status }) => status !== 200);
+  expect(refused).toEqual(Array(3).fill({ status: 409, error: 'dsp_full' }));
+  const { results } = await DB.prepare('SELECT count(*) AS here FROM players WHERE dsp=?')
+    .bind(id)
+    .all();
+  expect(results).toEqual([{ here: 500 }]);
+});
