@@ -28,13 +28,24 @@ function held(request: Request) {
   return cookies.find((each) => each.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 }
 
-/** Signs a player in, and gives the cookie that keeps them so. */
-export async function signIn(db: D1Database, player: number, now: number) {
+/** Who may be signed in, and their password as it was kept when that was found out. */
+export interface Known {
+  id: number;
+  password: string;
+}
+
+/** Signs a player in, and gives the cookie that keeps them so. A password changed since they were
+ * known signs everyone out, so it keeps them out too. */
+export async function signIn(db: D1Database, { id, password }: Known, now: number) {
   const value = token();
-  await db
-    .prepare('INSERT INTO sessions (token, player, renewed_at) VALUES (?, ?, ?)')
-    .bind(await digest(value), player, now)
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO sessions (token, player, renewed_at)
+       SELECT ?, id, ? FROM players WHERE id=? AND password=?`,
+    )
+    .bind(await digest(value), now, id, password)
     .run();
+  if (!meta.changes) throw new Fault('wrong_password', 422);
   return cookie(value, LASTS);
 }
 

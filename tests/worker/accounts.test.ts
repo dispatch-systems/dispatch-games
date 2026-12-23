@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createScheduledController } from 'cloudflare:test';
 import { beforeEach, expect, test, vi } from 'vitest';
 import worker from '../../src/worker/index.ts';
+import { signIn } from '../../src/worker/session.ts';
 import { Browser, DB, mail, makeDsp, makePlayer } from './site.ts';
 
 const at = (time: string) => vi.setSystemTime(time);
@@ -91,7 +92,7 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
       ...maria,
     }),
   ).toEqual({ status: 200 });
-  // Its pass works once.
+  // Its pass worked once.
   expect(
     await other.post('/api/claim', {
       pass,
@@ -101,6 +102,28 @@ test('a code that is held goes to nobody else, and whose it is can be asked abou
       ...maria,
     }),
   ).toMatchObject({ error: 'code_expired' });
+});
+
+test('a code and what it proves work once, however many ask at the same time', async () => {
+  const browser = new Browser();
+  const email = 'hurried@dsp.test';
+  await browser.post('/api/email', { email });
+  const code = mail[0]!.subject.slice(0, 6);
+  const together = <T>(ask: (i: number) => Promise<T>) => Promise.all([0, 1, 2].map(ask));
+  const passes = await together(() => new Browser().post('/api/email/check', { email, code }));
+  const [proven] = passes.filter(({ status }) => status === 200);
+  expect(passes.map(({ status }) => status).sort()).toEqual([200, 422, 422]);
+  const claimed = await together((i) =>
+    new Browser().post('/api/claim', {
+      ...maria,
+      pass: proven!.pass,
+      name: 'Hurried',
+      code: `HUR${i}`,
+      station: 'DNX4',
+    }),
+  );
+  expect(claimed.map(({ status }) => status).sort()).toEqual([200, 422, 422]);
+  expect(await count('players WHERE email=?', email)).toBe(1);
 });
 
 test('an emailed code takes five tries and a quarter of an hour, and is sent once a minute', async () => {
@@ -203,6 +226,36 @@ test('a password is reset by a link that works once, and signs the player out el
   const late = await owner.post(`/api/players/${id}/reset`);
   at('2030-01-12T20:00:00Z');
   expect(await phone.get(`/api/resets/${String(late.token)}`)).toMatchObject({ error: 'no_reset' });
+
+  // Whoever was signing in with the old password as it changed stays out.
+  await expect(signIn(DB, { id, password: 'the old one' }, Date.now())).rejects.toMatchObject({
+    code: 'wrong_password',
+  });
+});
+
+test('a reset link ends when its player changes role or DSP, or goes', async () => {
+  const [from, to] = await Promise.all([makeDsp(), makeDsp()]);
+  const [owner, manager] = await Promise.all([
+    makePlayer(from.id, { role: 'owner' }),
+    makePlayer(from.id, { role: 'manager' }),
+  ]);
+  const linked = async () => {
+    const player = await makePlayer(from.id);
+    const { token } = await manager.post(`/api/players/${player.id}/reset`);
+    const address = `/api/resets/${String(token)}`;
+    expect((await new Browser().get(address)).status).toBe(200);
+    return { player, address };
+  };
+  const [raised, moved, gone] = [await linked(), await linked(), await linked()];
+  await owner.post(`/api/players/${raised.player.id}/role`, { role: 'manager' });
+  await moved.player.post('/api/move', { code: to.code, invite: to.invite });
+  await DB.prepare('DELETE FROM players WHERE id=?').bind(gone.player.id).run();
+  // The next to join may be given the same number.
+  await makePlayer(from.id);
+  for (const { address } of [raised, moved, gone])
+    expect(await new Browser().post(address, { password: 'newdrivers' })).toMatchObject({
+      error: 'no_reset',
+    });
 });
 
 test('an owner sets a new password by the address they claimed with', async () => {
@@ -296,9 +349,13 @@ test('handing a DSP over takes the password, and leaves its owner a manager', as
   expect(await owner.post('/api/me/delete', { password: 'drivers24' })).toMatchObject({
     error: 'owner',
   });
-  expect(await owner.post(address, { password: 'drivers24' })).toEqual({ status: 200 });
+  // Handed to two at once, it goes to one.
+  const both = [next, await makePlayer(dsp!.dsp)].map(({ id }) =>
+    owner.post(`/api/players/${id}/owner`, { password: 'drivers24' }),
+  );
+  expect((await Promise.all(both)).filter(({ status }) => status === 200)).toHaveLength(1);
+  expect(await count("players WHERE dsp=? AND role='owner'", dsp!.dsp)).toBe(1);
   expect((await owner.today()).me.role).toBe('manager');
-  expect((await next.today()).me.role).toBe('owner');
   expect(await owner.post('/api/me/delete', { password: 'drivers24' })).toEqual({ status: 200 });
   expect(await count('players WHERE id=?', me.id)).toBe(0);
 });
@@ -347,6 +404,22 @@ test('someone removed may only move, and what they earned stays with the DSP the
     { dsp: from.id, points: 10 },
   ]);
   expect(await owner.post('/api/move', link)).toMatchObject({ error: 'owner' });
+
+  // A DSP deleted since takes none of it along to the next.
+  await DB.prepare('DELETE FROM dsps WHERE id=?').bind(to.id).run();
+  await earn(1);
+  const last = await makeDsp();
+  await player.post('/api/move', { code: last.code, invite: last.invite });
+  expect(
+    await DB.prepare('SELECT dsp, points FROM moved WHERE player=? ORDER BY points')
+      .bind(player.id)
+      .all(),
+  ).toMatchObject({
+    results: [
+      { dsp: null, points: 5 },
+      { dsp: from.id, points: 11 },
+    ],
+  });
 });
 
 test("an unverified DSP changes its name at once, and a verified one's waits", async () => {

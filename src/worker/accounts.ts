@@ -1,9 +1,9 @@
 import type { Sent } from '../games/daily.ts';
-import { provenBy } from './emails.ts';
+import { provenBy, spend } from './emails.ts';
 import { Fault } from './fault.ts';
 import * as names from './names.ts';
 import { lock, unlocks } from './passwords.ts';
-import type { Player } from './session.ts';
+import type { Known, Player } from './session.ts';
 import { digest, short } from './tokens.ts';
 
 const MINUTE = 60_000;
@@ -102,7 +102,7 @@ export async function invitedTo(db: D1Database, code: unknown, invite: unknown) 
 }
 
 /** The player whose username and password these are. */
-export async function whose(db: D1Database, sent: Sent, now: number) {
+export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await dspByCode(db, sent.code);
   // Counted before it is looked at, so guesses sent at once count too.
   const row = await db
@@ -112,7 +112,7 @@ export async function whose(db: D1Database, sent: Sent, now: number) {
        RETURNING id, password`,
     )
     .bind(dsp.id, String(sent.username).trim(), now - WAIT, now)
-    .first<{ id: number; password: string }>();
+    .first<Known>();
   if (!row) {
     const known = await db
       .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
@@ -122,17 +122,18 @@ export async function whose(db: D1Database, sent: Sent, now: number) {
   }
   if (!(await unlocks(String(sent.password), row.password))) throw new Fault('wrong_password', 422);
   await db.prepare('UPDATE players SET tries=0 WHERE id=?').bind(row.id).run();
-  return row.id;
+  return row;
 }
 
 /** Checks a signed-in player's own password, for what can't be undone. */
-export async function sure(db: D1Database, { id }: Player, sent: Sent) {
+export async function sure(db: D1Database, { id }: Player, sent: Sent): Promise<Known> {
   const row = await db
-    .prepare('SELECT password FROM players WHERE id=?')
+    .prepare('SELECT id, password FROM players WHERE id=?')
     .bind(id)
-    .first<{ password: string }>();
+    .first<Known>();
   if (!(await unlocks(String(sent.password), row!.password)))
     throw new Fault('wrong_password', 422);
+  return row!;
 }
 
 const person = async (sent: Sent) => ({
@@ -143,7 +144,7 @@ const person = async (sent: Sent) => ({
 });
 
 /** Makes a player at the DSP whose invite they have. */
-export async function join(db: D1Database, sent: Sent, now: number) {
+export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   const { username, first, last, password } = await person(sent);
   const { id } = await named(db, dsp.id, username, async () => {
@@ -157,40 +158,44 @@ export async function join(db: D1Database, sent: Sent, now: number) {
     return row!;
   });
   await doubt(db, id, username, now);
-  return id;
+  return { id, password };
 }
 
 /** Makes a DSP, and its owner of whoever proved an address. */
-export async function claim(db: D1Database, sent: Sent, now: number) {
+export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
   const dsp = { code: names.code(sent), name: names.dspName(sent), station: names.station(sent) };
   const { username, first, last, password } = await person(sent);
-  const had = await db
-    .prepare('SELECT count(*) AS count FROM players WHERE email=?')
-    .bind(address)
-    .first<{ count: number }>();
-  if (had!.count >= CLAIMS) throw new Fault('too_many_claims', 422);
-  try {
-    const answers = await db.batch<{ id: number }>([
+  const pass = await digest(String(sent.pass));
+  const invite = short(6);
+  const made = await db
+    .batch<{ id: number }>([
+      // The pass is spent here, and only by an address with claims left.
       db
         .prepare(
-          'INSERT INTO dsps (code, name, station, invite, created_at) VALUES (?, ?, ?, ?, ?)',
+          `INSERT INTO dsps (code, name, station, invite, created_at)
+           SELECT ?, ?, ?, ?, ? FROM passes
+           WHERE token=? AND (SELECT count(*) FROM players WHERE players.email=passes.email)<${CLAIMS}`,
         )
-        .bind(dsp.code, dsp.name, dsp.station, short(6), now),
+        .bind(dsp.code, dsp.name, dsp.station, invite, now, pass),
       db
         .prepare(
           `INSERT INTO players (dsp, username, password, first_name, last_name, role, email, created_at)
-           SELECT id, ?2, ?3, ?4, ?5, 'owner', ?6, ?7 FROM dsps WHERE code=?1 RETURNING id`,
+           SELECT id, ?, ?, ?, ?, 'owner', ?, ? FROM dsps WHERE invite=? RETURNING id`,
         )
-        .bind(dsp.code, username, password, first, last, address, now),
-      db.prepare('DELETE FROM passes WHERE token=?').bind(await digest(String(sent.pass))),
-    ]);
-    const { id } = answers[1]!.results[0]!;
-    await doubt(db, id, username, now);
-    return id;
-  } catch (failure) {
-    throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
+        .bind(username, password, first, last, address, now, invite),
+      db.prepare('DELETE FROM passes WHERE token=? AND changes()=1').bind(pass),
+    ])
+    .catch((failure: unknown) => {
+      throw isTaken(failure) ? new Fault('code_taken', 409) : failure;
+    });
+  const owner = made[1]!.results[0];
+  if (!owner) {
+    await provenBy(db, sent.pass, now);
+    throw new Fault('too_many_claims', 422);
   }
+  await doubt(db, owner.id, username, now);
+  return { id: owner.id, password };
 }
 
 /** Tells the platform owner that whoever proved an address says a DSP is theirs. */
@@ -218,19 +223,23 @@ export async function claimedBy(db: D1Database, address: string) {
   return results;
 }
 
-/** Gives a player a new password, which signs them out everywhere. */
-async function renew(
-  db: D1Database,
-  player: number,
-  password: string,
-  ...also: D1PreparedStatement[]
-) {
-  await db.batch([
-    db.prepare('UPDATE players SET password=?, tries=0 WHERE id=?').bind(password, player),
-    db.prepare('DELETE FROM sessions WHERE player=?').bind(player),
-    ...also,
+/** A player as they were when they were let set a new password. */
+type Account = Known & Pick<Player, 'dsp' | 'role'>;
+
+/** Gives a player a new password, if they are still who was let set one. It signs them out
+ * everywhere, and ends any link to set another. */
+async function renew(db: D1Database, was: Account, password: string): Promise<Known> {
+  const [renewed] = await db.batch([
+    db
+      .prepare(
+        'UPDATE players SET password=?, tries=0 WHERE id=? AND password=? AND dsp=? AND role=?',
+      )
+      .bind(password, was.id, was.password, was.dsp, was.role),
+    db.prepare('DELETE FROM sessions WHERE player=? AND changes()=1').bind(was.id),
+    db.prepare('DELETE FROM resets WHERE player=?').bind(was.id),
   ]);
-  return player;
+  if (!renewed!.meta.changes) throw new Fault('changed', 409);
+  return { id: was.id, password };
 }
 
 /** Sets the password of whoever claimed a DSP, by the address they claimed it with. */
@@ -238,45 +247,40 @@ export async function resetByEmail(db: D1Database, sent: Sent, now: number) {
   const address = await provenBy(db, sent.pass, now);
   const { id } = await dspByCode(db, sent.code);
   const row = await db
-    .prepare('SELECT id FROM players WHERE dsp=? AND email=?')
+    .prepare('SELECT id, dsp, role, password FROM players WHERE dsp=? AND email=?')
     .bind(id, address)
-    .first<{ id: number }>();
+    .first<Account>();
   if (!row) throw new Fault('no_player', 404);
   const password = await lock(names.password(sent));
-  const pass = await digest(String(sent.pass));
-  return renew(db, row.id, password, db.prepare('DELETE FROM passes WHERE token=?').bind(pass));
+  await spend(db, sent.pass);
+  return renew(db, row, password);
 }
 
 /** Whose password a reset link sets. */
 export async function resetting(db: D1Database, token: string, now: number) {
   const row = await db
     .prepare(
-      `SELECT player.id, player.username, dsps.code, dsps.name FROM passes pass
-       JOIN players player ON player.id=pass.subject JOIN dsps ON dsps.id=player.dsp
-       WHERE pass.token=? AND pass.kind='reset' AND pass.expires_at>?`,
+      `SELECT player.id, player.dsp, player.role, player.password, player.username, dsps.code, dsps.name
+       FROM resets reset
+       JOIN players player ON player.id=reset.player AND player.dsp=reset.dsp AND player.role=reset.role
+       JOIN dsps ON dsps.id=player.dsp
+       WHERE reset.token=? AND reset.expires_at>?`,
     )
     .bind(await digest(token), now)
-    .first<{ id: number; username: string; code: string; name: string }>();
+    .first<Account & { username: string; code: string; name: string }>();
   if (!row) throw new Fault('no_reset', 404);
   return row;
 }
 
 export async function resetByLink(db: D1Database, token: string, sent: Sent, now: number) {
-  const { id } = await resetting(db, token, now);
-  const password = await lock(names.password(sent));
-  // The link works once: whoever deletes it is who it worked for.
-  const { meta } = await db
-    .prepare('DELETE FROM passes WHERE token=?')
-    .bind(await digest(token))
-    .run();
-  if (!meta.changes) throw new Fault('no_reset', 404);
-  return renew(db, id, password);
+  const account = await resetting(db, token, now);
+  return renew(db, account, await lock(names.password(sent)));
 }
 
 /** Changes a player's own password, for one who knows the old. */
 export async function changePassword(db: D1Database, player: Player, sent: Sent) {
-  await sure(db, player, sent);
-  await renew(db, player.id, await lock(names.password(sent, 'next')));
+  const known = await sure(db, player, sent);
+  return renew(db, { ...player, ...known }, await lock(names.password(sent, 'next')));
 }
 
 /** Changes what a player is called. */
@@ -292,40 +296,48 @@ export async function rename(db: D1Database, { id, dsp }: Player, sent: Sent, no
   await doubt(db, id, username, now);
 }
 
-/** Moves a player to the DSP whose invite they have. Their scores go along, and what they earned
- * for the DSP they leave stays in its total. */
+/** Moves a player to the DSP whose invite they have, which may be the one they were removed from:
+ * an invite lets anyone in. Their scores go along, and what they earned for the DSP they leave
+ * stays in its total. */
 export async function move(db: D1Database, player: Player, sent: Sent) {
   const dsp = await invitedTo(db, sent.code, sent.invite);
   if (dsp.id === player.dsp && !player.removed) return;
-  if (player.role === 'owner') throw new Fault('owner', 409);
   const username = sent.username === undefined ? player.username : names.username(sent);
-  await named(db, dsp.id, username, () =>
+  const [moved] = await named(db, dsp.id, username, () =>
     db.batch([
       db
         .prepare(
-          `INSERT INTO moved (dsp, period, game, player, points)
-           SELECT dsp, period, game, player, earned FROM (
-             SELECT ?2 AS dsp, period, game, player, points - coalesce((
-               SELECT sum(points) FROM moved
-               WHERE moved.player=scores.player AND moved.period=scores.period AND moved.game=scores.game
-             ), 0) AS earned
-             FROM scores WHERE player=?1
-           ) WHERE earned>0
-           ON CONFLICT DO UPDATE SET points=points+excluded.points`,
+          `UPDATE players SET dsp=?, username=?, role='player', email=NULL, removed_at=NULL
+           WHERE id=? AND dsp=? AND role<>'owner'`,
         )
-        .bind(player.id, player.dsp),
+        .bind(dsp.id, username, player.id, player.dsp),
       db
         .prepare(
-          "UPDATE players SET dsp=?, username=?, role='player', email=NULL, removed_at=NULL WHERE id=?",
+          `INSERT INTO moved (dsp, period, game, player, points, share)
+           SELECT ?2, period, game, player, scores.points - before.points,
+             scores.share - before.share
+           FROM scores JOIN (
+             SELECT period, game, sum(points) AS points, sum(share) AS share FROM (
+               SELECT period, game, points, share FROM moved WHERE player=?1
+               UNION ALL SELECT period, game, 0, 0 FROM scores WHERE player=?1
+             ) GROUP BY period, game
+           ) before USING (period, game)
+           WHERE player=?1 AND scores.points>before.points AND changes()=1
+           ON CONFLICT DO UPDATE SET points=points+excluded.points, share=share+excluded.share`,
         )
-        .bind(dsp.id, username, player.id),
+        .bind(player.id, player.dsp),
     ]),
   );
+  if (!moved!.meta.changes) throw new Fault('owner', 409);
 }
 
 /** Deletes a player and everything of theirs. */
 export async function leave(db: D1Database, player: Player, sent: Sent) {
   if (player.role === 'owner') throw new Fault('owner', 409);
   await sure(db, player, sent);
-  await db.prepare('DELETE FROM players WHERE id=?').bind(player.id).run();
+  const { meta } = await db
+    .prepare("DELETE FROM players WHERE id=? AND role<>'owner'")
+    .bind(player.id)
+    .run();
+  if (!meta.changes) throw new Fault('owner', 409);
 }

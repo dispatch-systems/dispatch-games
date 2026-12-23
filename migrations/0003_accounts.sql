@@ -18,27 +18,40 @@ CREATE TABLE codes (
   sent INTEGER NOT NULL DEFAULT 1
 ) STRICT, WITHOUT ROWID;
 
--- What a link or a page holds to be let do one thing: `email`, whose address was proven, or
--- `reset`, whose player may set a password.
+-- What a page holds once an address is proven, to be let do one thing for it.
 CREATE TABLE passes (
   -- The SHA-256 of what is held.
   token TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('email', 'reset')),
-  -- The address, or the player.
-  subject TEXT NOT NULL,
+  email TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+
+-- The link a player may set a new password with. It works while they are who it was made for: at
+-- that DSP, in that role.
+CREATE TABLE resets (
+  player INTEGER PRIMARY KEY REFERENCES players (id) ON DELETE CASCADE,
+  -- The SHA-256 of the link's end.
+  token TEXT NOT NULL UNIQUE,
+  dsp INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+
+-- A DSP has one owner.
+CREATE UNIQUE INDEX players_owner ON players (dsp) WHERE role='owner';
 
 -- What a player earned at a DSP they have since left, which stays in its total. `scores` has all
 -- they ever earned, so the rest of that is their present DSP's.
 CREATE TABLE moved (
-  dsp INTEGER NOT NULL REFERENCES dsps (id) ON DELETE CASCADE,
+  -- Nobody's once the DSP is deleted, and still not their present one's.
+  dsp INTEGER REFERENCES dsps (id) ON DELETE SET NULL,
   period TEXT NOT NULL,
   game TEXT NOT NULL,
   player INTEGER NOT NULL REFERENCES players (id) ON DELETE CASCADE,
   points INTEGER NOT NULL,
-  PRIMARY KEY (dsp, period, game, player)
-) STRICT, WITHOUT ROWID;
+  share INTEGER NOT NULL,
+  UNIQUE (dsp, period, game, player)
+) STRICT;
 CREATE INDEX moved_player ON moved (player, period, game);
 
 -- What the platform owner is asked to look at.

@@ -8,7 +8,7 @@ import * as names from './names.ts';
 import * as managing from './players.ts';
 import { move, today } from './plays.ts';
 import { json } from './respond.ts';
-import { NO_COOKIE, signedIn, signIn, signOut, type Player } from './session.ts';
+import { NO_COOKIE, signedIn, signIn, signOut, type Known, type Player } from './session.ts';
 
 /** A request, and what its address says. */
 export interface Asked {
@@ -52,10 +52,10 @@ const anyone =
   };
 
 /** Signs in whoever `answer` names. */
-const signing = (answer: (asked: Asked) => Promise<number>) =>
+const signing = (answer: (asked: Asked) => Promise<Known>) =>
   anyone(async (asked) => {
-    const player = await answer(asked);
-    return json({}, { cookie: await signIn(asked.db, player, asked.now) });
+    const known = await answer(asked);
+    return json({}, { cookie: await signIn(asked.db, known, asked.now) });
   });
 
 /** Every address the API answers, by method. */
@@ -110,8 +110,8 @@ const ROUTES: Record<string, Answer> = {
   'POST /api/move': signed(({ db, player, sent }) => accounts.move(db, player, sent)),
   'POST /api/me': playing(({ db, player, sent, now }) => accounts.rename(db, player, sent, now)),
   'POST /api/me/password': playing(async ({ db, player, sent, now }) => {
-    await accounts.changePassword(db, player, sent);
-    return json({}, { cookie: await signIn(db, player.id, now) });
+    const known = await accounts.changePassword(db, player, sent);
+    return json({}, { cookie: await signIn(db, known, now) });
   }),
   'POST /api/me/delete': signed(async ({ db, player, sent }) => {
     await accounts.leave(db, player, sent);

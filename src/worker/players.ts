@@ -66,7 +66,10 @@ export async function renamePlayer(
   const mate = await managed(db, player, id);
   const username = names.username(sent);
   await named(db, player.dsp, username, () =>
-    db.prepare('UPDATE players SET username=? WHERE id=?').bind(username, mate.id).run(),
+    db
+      .prepare('UPDATE players SET username=? WHERE id=? AND dsp=?')
+      .bind(username, mate.id, player.dsp)
+      .run(),
   );
   await doubt(db, mate.id, username, now);
 }
@@ -76,7 +79,10 @@ export async function setRole(db: D1Database, player: Player, id: unknown, { rol
   only(player, 'owner');
   const mate = await managed(db, player, id);
   if (role !== 'manager' && role !== 'player') throw new Fault('invalid', 400);
-  await db.prepare('UPDATE players SET role=? WHERE id=?').bind(role, mate.id).run();
+  await db
+    .prepare("UPDATE players SET role=? WHERE id=? AND dsp=? AND role<>'owner'")
+    .bind(role, mate.id, player.dsp)
+    .run();
 }
 
 /** Hands the DSP over. Whoever had it stays on as a manager. */
@@ -84,18 +90,32 @@ export async function handOver(db: D1Database, player: Player, id: unknown, sent
   only(player, 'owner');
   const mate = await managed(db, player, id);
   await sure(db, player, sent);
-  await db.batch([
-    db.prepare("UPDATE players SET role='manager' WHERE id=?").bind(player.id),
-    db.prepare("UPDATE players SET role='owner' WHERE id=?").bind(mate.id),
+  // Either may have moved or handed over since, and the DSP always has one owner.
+  const [, taken] = await db.batch([
+    db
+      .prepare(
+        `UPDATE players SET role='manager' WHERE id=?1 AND dsp=?2 AND role='owner' AND EXISTS (
+           SELECT 1 FROM players mate WHERE mate.id=?3 AND mate.dsp=?2 AND mate.removed_at IS NULL
+         )`,
+      )
+      .bind(player.id, player.dsp, mate.id),
+    db
+      .prepare("UPDATE players SET role='owner' WHERE id=? AND dsp=? AND changes()=1")
+      .bind(mate.id, player.dsp),
   ]);
+  if (!taken!.meta.changes) throw new Fault('changed', 409);
 }
 
 /** Takes a player out of the DSP and signs them out. They may still sign in, to move. */
 export async function removePlayer(db: D1Database, player: Player, id: unknown, now: number) {
   const mate = await managed(db, player, id);
   await db.batch([
-    db.prepare("UPDATE players SET removed_at=?, role='player' WHERE id=?").bind(now, mate.id),
-    db.prepare('DELETE FROM sessions WHERE player=?').bind(mate.id),
+    db
+      .prepare(
+        "UPDATE players SET removed_at=?, role='player' WHERE id=? AND dsp=? AND role<>'owner'",
+      )
+      .bind(now, mate.id, player.dsp),
+    db.prepare('DELETE FROM sessions WHERE player=? AND changes()=1').bind(mate.id),
   ]);
 }
 
@@ -103,12 +123,14 @@ export async function removePlayer(db: D1Database, player: Player, id: unknown, 
 export async function resetLink(db: D1Database, player: Player, id: unknown, now: number) {
   const mate = await managed(db, player, id);
   const token = short(12);
-  await db.batch([
-    db.prepare("DELETE FROM passes WHERE kind='reset' AND subject=?").bind(String(mate.id)),
-    db
-      .prepare("INSERT INTO passes (token, kind, subject, expires_at) VALUES (?, 'reset', ?, ?)")
-      .bind(await digest(token), String(mate.id), now + RESET_LASTS),
-  ]);
+  await db
+    .prepare(
+      `INSERT INTO resets (player, token, dsp, role, expires_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (player) DO UPDATE SET token=excluded.token, dsp=excluded.dsp,
+         role=excluded.role, expires_at=excluded.expires_at`,
+    )
+    .bind(mate.id, await digest(token), player.dsp, mate.role, now + RESET_LASTS)
+    .run();
   return { token };
 }
 
@@ -153,5 +175,12 @@ export async function editDsp(db: D1Database, player: Player, sent: Sent) {
 export async function deleteDsp(db: D1Database, player: Player, sent: Sent) {
   only(player, 'owner');
   await sure(db, player, sent);
-  await db.prepare('DELETE FROM dsps WHERE id=?').bind(player.dsp).run();
+  const { meta } = await db
+    .prepare(
+      `DELETE FROM dsps WHERE id=?1
+       AND EXISTS (SELECT 1 FROM players WHERE id=?2 AND dsp=?1 AND role='owner')`,
+    )
+    .bind(player.dsp, player.id)
+    .run();
+  if (!meta.changes) throw new Fault('forbidden', 403);
 }

@@ -48,21 +48,34 @@ export async function checkCode(db: D1Database, address: string, code: string, n
   if (!row) throw new Fault('code_expired', 422);
   if (row.code !== (await digest(address + code))) throw new Fault('wrong_code', 422);
   const pass = token();
-  await db.batch([
-    db.prepare('UPDATE codes SET tries=? WHERE email=?').bind(TRIES, address),
+  // Whoever ends the code is who it worked for.
+  const [ended] = await db.batch([
     db
-      .prepare("INSERT INTO passes (token, kind, subject, expires_at) VALUES (?, 'email', ?, ?)")
+      .prepare(`UPDATE codes SET code='', tries=${TRIES} WHERE email=? AND code=?`)
+      .bind(address, row.code),
+    db
+      .prepare('INSERT INTO passes (token, email, expires_at) SELECT ?, ?, ? WHERE changes()=1')
       .bind(await digest(pass), address, now + PROVEN),
   ]);
+  if (!ended!.meta.changes) throw new Fault('code_expired', 422);
   return pass;
 }
 
 /** The address a pass proves. */
 export async function provenBy(db: D1Database, pass: unknown, now: number) {
   const row = await db
-    .prepare("SELECT subject FROM passes WHERE token=? AND kind='email' AND expires_at>?")
+    .prepare('SELECT email FROM passes WHERE token=? AND expires_at>?')
     .bind(await digest(String(pass)), now)
-    .first<{ subject: string }>();
+    .first<{ email: string }>();
   if (!row) throw new Fault('code_expired', 422);
-  return row.subject;
+  return row.email;
+}
+
+/** Uses a pass up, for what it may be used for once. */
+export async function spend(db: D1Database, pass: unknown) {
+  const { meta } = await db
+    .prepare('DELETE FROM passes WHERE token=?')
+    .bind(await digest(String(pass)))
+    .run();
+  if (!meta.changes) throw new Fault('code_expired', 422);
 }

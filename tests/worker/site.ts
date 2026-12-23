@@ -119,7 +119,7 @@ export async function makePlayer(
     .run();
   const browser = new Browser();
   browser.id = meta.last_row_id;
-  browser.cookie = (await signIn(DB, browser.id, Date.now())).split(';')[0]!;
+  browser.cookie = (await signIn(DB, { id: browser.id, password: '' }, Date.now())).split(';')[0]!;
   return browser;
 }
 
