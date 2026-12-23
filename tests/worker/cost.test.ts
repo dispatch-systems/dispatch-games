@@ -154,10 +154,10 @@ test("a player's day reads and writes as many rows as are written here", async (
 
   // Exact, so whatever changes what a day costs is seen. A change that is meant to is put here.
   expect({ opening, moves, finishing, coming, boards }).toEqual({
-    opening: { read: 174, written: 0 },
-    moves: { read: 207, written: 29 },
-    finishing: { read: 8743, written: 108 },
-    coming: { read: 7804, written: 24 },
-    boards: { read: 7824, written: 18 },
+    opening: { read: 180, written: 0 },
+    moves: { read: 293, written: 29 },
+    finishing: { read: 7721, written: 90 },
+    coming: { read: 6407, written: 7 },
+    boards: { read: 7877, written: 23 },
   });
 });
