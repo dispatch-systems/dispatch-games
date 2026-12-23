@@ -112,12 +112,12 @@ async function tried(
 /** The player whose username and password these are. */
 export async function whose(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await dspByCode(db, sent.code);
-  const named = [dsp.id, String(sent.username).trim()];
-  const player = await tried(db, 'dsp=?3 AND username=?4', named, sent, now);
+  const who = [dsp.id, String(sent.username).trim()];
+  const player = await tried(db, 'dsp=?3 AND username=?4', who, sent, now);
   if (player) return player;
   const known = await db
     .prepare('SELECT 1 FROM players WHERE dsp=? AND username=?')
-    .bind(...named)
+    .bind(...who)
     .first();
   throw known ? new Fault('too_many_tries', 429) : new Fault('no_player', 404);
 }
@@ -159,9 +159,9 @@ const HAS_ROOM = `EXISTS (SELECT 1 FROM dsps WHERE id=?1) AND (
 /** Makes a player at the DSP whose invite they have. */
 export async function join(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const dsp = await invitedTo(db, sent.code, sent.invite);
-  const { username, first, last, ...said } = await person(sent);
+  const { username, first, last, password: said } = await person(sent);
   await admit(db, dsp.id, username);
-  const password = await lock(said.password);
+  const password = await lock(said);
   const made = await named(db, dsp.id, username, () =>
     db
       .prepare(
@@ -196,8 +196,8 @@ export async function checkDsp(db: D1Database, sent: Sent) {
 export async function claim(db: D1Database, sent: Sent, now: number): Promise<Known> {
   const address = await provenBy(db, sent.pass, now);
   const dsp = await dspSaid(sent);
-  const { username, first, last, ...said } = await person(sent);
-  const password = await lock(said.password);
+  const { username, first, last, password: said } = await person(sent);
+  const password = await lock(said);
   const pass = await digest(String(sent.pass));
   const invite = short(6);
   const made = await coded(
