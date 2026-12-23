@@ -175,6 +175,8 @@
   grid-template-columns: repeat(3, 1fr);
   grid-area: pad;
   gap: 9px;
+  /* Two thumbs are typing, not zooming. */
+  touch-action: pan-y;
 }
 
 .vault .pad button {

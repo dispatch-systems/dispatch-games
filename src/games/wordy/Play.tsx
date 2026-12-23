@@ -1,6 +1,7 @@
 import { Delete } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
+import { Key } from '../shared/Key.tsx';
 import { useEnd } from '../shared/useEnd.ts';
 import { KEYS, letterMarks, typing } from './board.ts';
 import { Cell, said, Sign } from './Cell.tsx';
@@ -112,26 +113,20 @@ export function Play({ board, send, finish, contrast, covered }: Playing<WordyBo
               </button>
             )}
             {[...letters].map((letter) => (
-              <button
+              <Key
                 key={letter}
-                type="button"
                 className={keys.get(letter)}
                 aria-label={said(letter, keys.get(letter))}
-                onClick={() => void press(letter)}
+                press={() => void press(letter)}
               >
                 {letter}
                 {contrast && <Sign mark={keys.get(letter)} />}
-              </button>
+              </Key>
             ))}
             {row === 2 && (
-              <button
-                type="button"
-                className="wide"
-                aria-label="Delete"
-                onClick={() => void press('Backspace')}
-              >
+              <Key className="wide" aria-label="Delete" press={() => void press('Backspace')}>
                 <Delete size={20} />
-              </button>
+              </Key>
             )}
           </div>
         ))}

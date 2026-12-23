@@ -1,13 +1,14 @@
 import { Delete, Lightbulb } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Playing } from '../screens.ts';
+import { Key } from '../shared/Key.tsx';
 import { useEnd } from '../shared/useEnd.ts';
 import { Attempt } from './Attempt.tsx';
 import { BLANK, cursor, enter, wrong, type Entry } from './entry.ts';
 import { Hints } from './Hints.tsx';
 import type { VaultBoard } from './server.ts';
 
-const KEYS = [...'123456789', 'Backspace', '0', 'Enter'];
+const DIGITS = [...'123456789', 'Backspace', '0'];
 
 export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
   const { guesses, limit, hints } = board;
@@ -53,7 +54,7 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (covered || hinting || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!KEYS.includes(event.key)) return;
+    if (event.key !== 'Enter' && !DIGITS.includes(event.key)) return;
     if (event.key === 'Enter') {
       // One of the page's other buttons is pressed by it.
       const { target } = event;
@@ -110,17 +111,18 @@ export function Play({ board, send, finish, covered }: Playing<VaultBoard>) {
           </ol>
         </div>
         <div className="pad" inert={over}>
-          {KEYS.map((key) => (
-            <button
+          {DIGITS.map((key) => (
+            <Key
               key={key}
-              type="button"
-              className={key === 'Enter' ? 'btn' : undefined}
               aria-label={key === 'Backspace' ? 'Delete' : undefined}
-              onClick={() => void press(key)}
+              press={() => void press(key)}
             >
-              {key === 'Backspace' ? <Delete size={24} /> : key === 'Enter' ? 'Unlock' : key}
-            </button>
+              {key === 'Backspace' ? <Delete size={24} /> : key}
+            </Key>
           ))}
+          <button type="button" className="btn" onClick={() => void press('Enter')}>
+            Unlock
+          </button>
         </div>
       </div>
       {hinting && <Hints board={board} send={send} close={() => setHinting(false)} />}
