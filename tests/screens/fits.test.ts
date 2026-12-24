@@ -24,8 +24,25 @@ const SCREENS = {
 const next = (page: Page) =>
   page.locator('.foot .btn, .compared .btn').filter({ hasText: /Next/ }).waitFor();
 
+/** Waits for what a game says of a move, in letters whoever plays it can see. */
+async function says(page: Page, words: RegExp) {
+  expect((await page.getByText(words).boundingBox())!.width).toBeGreaterThan(1);
+}
+
 /** What makes a game's next screen, where it has one that is laid out otherwise. */
 const MOVES: Record<string, (page: Page) => Promise<void>> = {
+  async wordy(page) {
+    await page.keyboard.type('zzzzz');
+    await page.keyboard.press('Enter');
+    await says(page, /^Not a word$/);
+  },
+  async categories(page) {
+    for (const nth of [0, 1, 2, 3]) await page.locator('.tiles button').nth(nth).click();
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await says(page, /^(One away!|Not a group)$/);
+    // The four shake as they turn out not to be one.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)));
+  },
   async huey(page) {
     await page.getByRole('button', { name: 'Reveal' }).click();
     await next(page);
@@ -60,6 +77,7 @@ const MOVES: Record<string, (page: Page) => Promise<void>> = {
     await page.locator('.map').click();
     await page.getByRole('button', { name: 'Lock in' }).click();
     await next(page);
+    await says(page, /^\d+ miles? off$/);
   },
 };
 
