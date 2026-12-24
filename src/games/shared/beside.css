@@ -63,6 +63,10 @@
 
 /* A phone held sideways. */
 @container (max-height: 420px) {
+  .beside > div {
+    grid-template-rows: auto auto 1fr;
+  }
+
   .beside h2 {
     margin-bottom: 12px;
     font-size: 24px;
