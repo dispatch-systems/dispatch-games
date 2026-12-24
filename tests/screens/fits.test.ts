@@ -24,24 +24,24 @@ const SCREENS = {
 const next = (page: Page) =>
   page.locator('.foot .btn, .compared .btn').filter({ hasText: /Next/ }).waitFor();
 
-/** Waits for what a game says of a move, in letters whoever plays it can see. */
-async function says(page: Page, words: RegExp) {
-  expect((await page.getByText(words).boundingBox())!.width).toBeGreaterThan(1);
-}
-
-/** What makes a game's next screen, where it has one that is laid out otherwise. */
-const MOVES: Record<string, (page: Page) => Promise<void>> = {
+/** What makes a game's next screen, where it has one that is laid out otherwise, and what the game
+ * then says of the move. */
+const MOVES: Record<string, (page: Page) => Promise<RegExp | void>> = {
   async wordy(page) {
     await page.keyboard.type('zzzzz');
     await page.keyboard.press('Enter');
-    await says(page, /^Not a word$/);
+    return /^Not a word$/;
   },
   async categories(page) {
-    for (const nth of [0, 1, 2, 3]) await page.locator('.tiles button').nth(nth).click();
+    // One of each group's, as the samples name them.
+    for (const group of ['A', 'B', 'C', 'D'])
+      await page.locator('.tiles button', { hasText: group }).first().click();
     await page.getByRole('button', { name: 'Submit' }).click();
-    await says(page, /^(One away!|Not a group)$/);
+    const said = /^Not a group$/;
+    await page.getByText(said).waitFor({ state: 'attached' });
     // The four shake as they turn out not to be one.
     await page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)));
+    return said;
   },
   async huey(page) {
     await page.getByRole('button', { name: 'Reveal' }).click();
@@ -77,7 +77,7 @@ const MOVES: Record<string, (page: Page) => Promise<void>> = {
     await page.locator('.map').click();
     await page.getByRole('button', { name: 'Lock in' }).click();
     await next(page);
-    await says(page, /^\d+ miles? off$/);
+    return /^\d+ miles? off$/;
   },
 };
 
@@ -117,9 +117,9 @@ afterAll(async () => {
   if (server.exitCode === null) process.kill(-server.pid!);
 });
 
-/** What of a game is out of sight, for good or until something is scrolled, at each size where any
- * is. */
-async function hidden(page: Page) {
+/** What of a game, and of what it `said`, is out of sight, for good or until something is scrolled,
+ * at each size where any is. */
+async function hidden(page: Page, said?: RegExp) {
   const found: Record<string, string[]> = {};
   for (const [name, [width, height]] of Object.entries(SCREENS)) {
     await page.setViewportSize({ width: width!, height: height! });
@@ -145,6 +145,12 @@ async function hidden(page: Page) {
         .map((part) => `${part.textContent || part.className}: off the screen`);
       return [...scrolled, ...cut];
     });
+    if (said) {
+      // A pixel is what's there for a screen reader alone.
+      const box = await page.getByText(said).boundingBox();
+      if (!box || box.width <= 1 || box.y < 0 || box.y + box.height > height!)
+        out.push('what it says: out of sight');
+    }
     if (out.length) found[name] = out;
   }
   return found;
@@ -158,8 +164,8 @@ test.concurrent.each(GAMES.map(({ id }) => id))(
     await page.locator('.stage > *').waitFor();
     expect(await hidden(page)).toEqual({});
     if (!MOVES[id]) return;
-    await MOVES[id](page);
-    expect(await hidden(page)).toEqual({});
+    const said = await MOVES[id](page);
+    expect(await hidden(page, said ?? undefined)).toEqual({});
   },
   60_000,
 );
