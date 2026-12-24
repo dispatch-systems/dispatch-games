@@ -23,4 +23,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
+      - run: npx playwright install --only-shell --with-deps chromium
       - run: npm run check

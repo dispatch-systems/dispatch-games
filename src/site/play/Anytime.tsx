@@ -137,7 +137,7 @@ export function Anytime({ id }: { id: string }) {
           </div>
         </div>
       )}
-      <p className="said" role="status">
+      <p className="unseen" role="status">
         {shown && `Score ${num(shown.round.points)}${shown.isBest ? ', new best' : ''}`}
       </p>
       {open === 'guide' && (
