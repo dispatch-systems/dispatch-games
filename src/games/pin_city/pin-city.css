@@ -20,7 +20,7 @@
   font-weight: 650;
 }
 
-@container (max-width: 590px) {
+@container (max-width: 590px) and (orientation: portrait) {
   .pin-city .beside > div {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -40,7 +40,7 @@
 }
 
 /* A short phone, or one whose browser leaves it little. */
-@container (max-width: 590px) and (max-height: 640px) {
+@container (max-width: 590px) and (max-height: 640px) and (orientation: portrait) {
   .pin-city .progress {
     margin-bottom: 12px;
   }

@@ -223,3 +223,47 @@
     width: 34px;
   }
 }
+
+/* A phone held sideways: the buttons go beside the game, which needs all the height there is. */
+@media (min-width: 540px) and (max-height: 530px) {
+  .app > .play {
+    grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 8px 14px;
+  }
+
+  .play:has(> .room) {
+    grid-template-rows: minmax(240px, 1fr);
+  }
+
+  .play > header {
+    position: sticky;
+    top: 8px;
+    grid-template-columns: auto;
+    align-self: start;
+    gap: 4px;
+  }
+
+  .play > header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .play > header > div {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .play > header .btn {
+    width: 42px;
+    min-height: 42px;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .play > header .btn span {
+    display: none;
+  }
+}

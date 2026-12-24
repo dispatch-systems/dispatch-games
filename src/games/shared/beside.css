@@ -78,7 +78,7 @@
   }
 }
 
-@container (max-width: 590px) {
+@container (max-width: 590px) and (orientation: portrait) {
   .beside > div {
     grid-template: 'progress' auto 'ask' auto 'board' auto 'foot' auto / minmax(0, 1fr);
     width: 100%;
