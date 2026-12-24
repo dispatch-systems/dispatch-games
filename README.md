@@ -30,7 +30,8 @@ npm run check   # everything a pull request has to pass
 site themselves, so none may be running.
 
 A change is a pull request into `dev`, squashed. `dev` is the test site and `main` the live one,
-and a release is `dev` merged into `main`. Cloudflare builds and deploys each as it changes.
+and a release is `dev` merged into `main`. A merge deploys neither: `npm run build`, with
+`-- --mode dev` for the test site, and then `npm run release` put a branch on Cloudflare.
 
 A migration that has been deployed is never edited: a change to a table is a new file.
 
