@@ -249,6 +249,50 @@
   }
 }
 
+/* A phone held sideways has room for the buttons beside the words. */
+@container (min-width: 480px) and (max-height: 480px) {
+  .categories {
+    --tall: clamp(50px, (100cqh - 18px) / 4, 92px);
+    --round: 13px;
+  }
+
+  .categories > div {
+    display: grid;
+    grid-template: 'tiles said' 1fr 'tiles left' auto 'tiles actions' auto / minmax(0, 1fr) 132px;
+    gap: 0 14px;
+  }
+
+  .categories .said {
+    grid-area: said;
+    font-size: 19px;
+    text-align: center;
+  }
+
+  .categories .tiles {
+    --gap: 6px;
+    grid-area: tiles;
+  }
+
+  .categories .left {
+    flex-direction: column;
+    grid-area: left;
+    gap: 6px;
+  }
+
+  .categories .actions {
+    grid-area: actions;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+    margin: 12px 0 0;
+  }
+
+  .categories .actions .btn {
+    min-height: 46px;
+    font-size: 16px;
+  }
+}
+
 .categories-review {
   --tall: min(24cqw, 92px);
   display: grid;

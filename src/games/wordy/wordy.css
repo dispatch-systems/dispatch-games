@@ -240,14 +240,14 @@
 }
 
 /* A phone held sideways has room for the keys beside the board. */
-@container (min-width: 540px) and (max-height: 460px) {
+@container (min-width: 480px) and (max-height: 480px) {
   .playing-words {
-    --cell: clamp(28px, (100cqh - 45px) / 6, 52px);
+    --cell: clamp(28px, min((100cqh - 45px) / 6, (100cqw - 370px) / 5), 52px);
     display: grid;
     grid-template-columns: auto minmax(0, 520px);
     align-content: safe center;
     justify-content: center;
-    gap: 0 24px;
+    gap: 0 clamp(16px, 3cqw, 24px);
   }
 
   .playing-words .words {

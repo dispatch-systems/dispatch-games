@@ -277,7 +277,7 @@
   font-weight: 600;
 }
 
-@container (max-width: 590px) {
+@container (max-width: 590px) and (orientation: portrait) {
   .huey > div {
     width: min(100%, 380px);
     min-width: 0;
@@ -328,6 +328,67 @@
   .huey .picker {
     align-self: center;
     width: min(92%, clamp(180px, 100cqh - 300px, 340px));
+  }
+}
+
+/* A phone held sideways. */
+@container (min-width: 480px) and (max-height: 480px) {
+  .huey {
+    --wheel: min(46cqw, 100cqh - 88px);
+    --apart: clamp(24px, 5cqw, 42px);
+  }
+
+  .huey > div {
+    width: min(100%, 2 * var(--wheel) + var(--apart) + 40px);
+    min-width: 0;
+  }
+
+  .huey .progress {
+    margin-bottom: 12px;
+  }
+
+  .huey .mix {
+    grid-template-columns: var(--wheel) minmax(0, 1fr);
+    gap: 14px var(--apart);
+  }
+
+  .huey .light {
+    margin-top: 6px;
+  }
+
+  .huey .chips {
+    margin: 0 15px;
+  }
+
+  .huey .chip > div:first-child {
+    height: clamp(60px, 100cqh - 210px, 190px);
+    aspect-ratio: auto;
+  }
+
+  .huey .chip > div:last-child {
+    padding: 8px 8px 4px;
+  }
+
+  .huey h2 {
+    font-size: 22px;
+  }
+
+  .huey .hex {
+    margin-top: 2px;
+  }
+
+  .compared {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px var(--apart);
+  }
+
+  .compared h2 {
+    grid-column: 1 / -1;
+  }
+
+  .compared > div {
+    grid-row: 2 / 5;
   }
 }
 

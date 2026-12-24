@@ -63,6 +63,10 @@
 
 /* A phone held sideways. */
 @container (max-height: 420px) {
+  .beside > div {
+    grid-template-rows: auto auto 1fr;
+  }
+
   .beside h2 {
     margin-bottom: 12px;
     font-size: 24px;
@@ -78,7 +82,7 @@
   }
 }
 
-@container (max-width: 590px) {
+@container (max-width: 590px) and (orientation: portrait) {
   .beside > div {
     grid-template: 'progress' auto 'ask' auto 'board' auto 'foot' auto / minmax(0, 1fr);
     width: 100%;

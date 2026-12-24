@@ -4,14 +4,14 @@ Games for the people who work at delivery companies, played against their own te
 else's. The site is one Cloudflare Worker: files the browser loads, and a small API with a D1
 database behind it.
 
-| Directory     | Holds                                                            |
-| ------------- | ---------------------------------------------------------------- |
-| `src/games/`  | The games, a folder each, and `index.ts`, which lists them       |
-| `src/site/`   | The pages around them, in React                                  |
-| `src/worker/` | The API, every address under `/api/`                             |
-| `migrations/` | The database, a file for each change to it                       |
-| `tests/`      | `worker/` runs in Cloudflare's own runtime, and the rest in Node |
-| `tooling/`    | What the build and the checks use                                |
+| Directory     | Holds                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `src/games/`  | The games, a folder each, and `index.ts`, which lists them                                |
+| `src/site/`   | The pages around them, in React                                                           |
+| `src/worker/` | The API, every address under `/api/`                                                      |
+| `migrations/` | The database, a file for each change to it                                                |
+| `tests/`      | `worker/` runs in Cloudflare's own runtime, `screens/` in a browser, and the rest in Node |
+| `tooling/`    | What the build and the checks use                                                         |
 
 `cloudflare.config.ts` says what the Worker is given, and `vite.config.ts` how it is built.
 
@@ -21,11 +21,13 @@ Node 26 (`.node-version`), then:
 
 ```sh
 npm ci
+npx playwright install --only-shell chromium
 npm run dev     # the site on this machine, with DSPs and players made up for it
 npm run check   # everything a pull request has to pass
 ```
 
-`npm run dev` prints how to sign in, and a link to `/admin`.
+`npm run dev` prints how to sign in, and a link to `/admin`. The tests in `tests/screens/` start the
+site themselves, so none may be running.
 
 A change is a pull request into `dev`, squashed. `dev` is the test site and `main` the live one,
 and a release is `dev` merged into `main`. Cloudflare builds and deploys each as it changes.
@@ -42,7 +44,8 @@ may see (`src/games/daily.ts`). `src/games/servers.ts` lists them.
 once it is over, how to play, and what is shared. The site has the rest of a game's page, which is
 the same for each: its buttons, statistics, result and places. A game is loaded apart from the
 page it is opened from, once that page is up, and is given the room that is left on its own, which
-it sizes itself by. What more than one game draws is in `src/games/shared/`.
+it sizes itself by. It is played without scrolling on every screen `tests/screens/` lists, phones
+held sideways among them. What more than one game draws is in `src/games/shared/`.
 
 A day is the same for everyone and turns at midnight Pacific. It is drawn a week ahead, each night,
 from the list items used least.

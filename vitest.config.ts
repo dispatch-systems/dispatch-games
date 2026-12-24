@@ -11,6 +11,10 @@ export default defineConfig({
         test: { name: 'node', include: ['tests/{,games/,site/}*.test.ts'] },
       },
       {
+        // The site as `npm run dev` serves it, in a browser.
+        test: { name: 'screens', include: ['tests/screens/*.test.ts'], hookTimeout: 60_000 },
+      },
+      {
         // The Worker's, run in Cloudflare's own runtime with a database of its own.
         define: { VERSION: JSON.stringify('test') },
         plugins: [
