@@ -250,7 +250,7 @@
 }
 
 /* A phone held sideways has room for the buttons beside the words. */
-@container (min-width: 480px) and (max-height: 460px) {
+@container (min-width: 480px) and (max-height: 480px) {
   .categories {
     --tall: clamp(50px, (100cqh - 18px) / 4, 92px);
     --round: 13px;

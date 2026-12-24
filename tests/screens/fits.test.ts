@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { GAMES } from '../../src/games/index.ts';
@@ -6,22 +7,46 @@ import { GAMES } from '../../src/games/index.ts';
 const PORT = 5199;
 const SITE = `http://localhost:${PORT}`;
 
-/** What a phone's browser leaves the page, with its own bars up. */
+/** What a phone's browser leaves the page, with its own bars up unless it says. */
 const SCREENS = {
   'an iPhone': [390, 664],
   'an iPhone held sideways': [734, 340],
   'a small iPhone held sideways': [568, 320],
   'an iPhone Duo folded': [382, 580],
   'an iPhone Duo folded, held sideways': [594, 368],
+  'an iPhone Duo folded, held sideways, with no bars': [594, 406],
   'an iPhone Duo open': [951, 585],
   'an iPhone Duo open, held upright': [669, 867],
   'half of an iPhone Duo open': [385, 571],
   'a Galaxy Fold folded': [344, 740],
 } satisfies Record<string, [number, number]>;
 
+const next = (page: Page) =>
+  page.locator('.foot .btn, .compared .btn').filter({ hasText: /Next/ }).waitFor();
+
 /** What makes a game's next screen, where it has one that is laid out otherwise. */
 const MOVES: Record<string, (page: Page) => Promise<void>> = {
-  huey: (page) => page.getByRole('button', { name: 'Reveal' }).click(),
+  async huey(page) {
+    await page.getByRole('button', { name: 'Reveal' }).click();
+    await next(page);
+  },
+  // Each attempt but the last made, with both of its marks.
+  async vault(page) {
+    const guesses = ['1234', '2345', '3456', '4567', '5678'].map((code) => ({
+      code,
+      placed: 2,
+      misplaced: 2,
+    }));
+    await page.route('**/api/today', async (route) => {
+      const response = await route.fetch();
+      const today = JSON.parse(await response.text(), (_, value) =>
+        value?.hintLimit ? { ...value, guesses } : value,
+      );
+      await route.fulfill({ response, json: today });
+    });
+    await page.reload();
+    await page.getByText('1 attempt left').waitFor();
+  },
   async slice(page) {
     const shape = (await page.locator('.board').boundingBox())!;
     const middle = shape.y + shape.height / 2;
@@ -29,10 +54,12 @@ const MOVES: Record<string, (page: Page) => Promise<void>> = {
     await page.mouse.down();
     await page.mouse.move(shape.x + shape.width - 1, middle, { steps: 5 });
     await page.mouse.up();
+    await next(page);
   },
   async pin_city(page) {
     await page.locator('.map').click();
     await page.getByRole('button', { name: 'Lock in' }).click();
+    await next(page);
   },
 };
 
@@ -48,7 +75,7 @@ beforeAll(async () => {
   let up = false;
   // It ends with the server, which says why itself.
   for await (const said of server.stdout!.iterator({ destroyOnReturn: false }))
-    if ((up = String(said).includes(SITE))) break;
+    if ((up = stripVTControlCharacters(String(said)).includes(SITE))) break;
   if (!up) throw new Error('The site didn’t start.');
   server.stdout!.resume();
   browser = await chromium.launch();
@@ -72,15 +99,17 @@ afterAll(async () => {
   if (server.exitCode === null) process.kill(-server.pid!);
 });
 
-/** What of a game is out of sight until something is scrolled, at each size where any is. */
+/** What of a game is out of sight, for good or until something is scrolled, at each size where any
+ * is. */
 async function hidden(page: Page) {
   const found: Record<string, string[]> = {};
   for (const [name, [width, height]] of Object.entries(SCREENS)) {
     await page.setViewportSize({ width: width!, height: height! });
-    const out = await page.evaluate(() =>
-      [...document.querySelectorAll('html, .stage *')]
+    const out = await page.evaluate(() => {
+      const scrolled = [...document.querySelectorAll('html, .stage, .stage *')]
         .filter(
-          (part) => part.matches('html') || /auto|scroll/.test(getComputedStyle(part).overflow),
+          (part) =>
+            part.matches('html, .stage') || /auto|scroll/.test(getComputedStyle(part).overflow),
         )
         .map((part) => ({
           name: part.className.toString() || 'the page',
@@ -89,8 +118,15 @@ async function hidden(page: Page) {
         }))
         // A pixel is what sizes are rounded by.
         .filter(({ down, across }) => down > 1 || across > 1)
-        .map(({ name, down, across }) => `${name}: ${down} down, ${across} across`),
-    );
+        .map(({ name, down, across }) => `${name}: ${down} down, ${across} across`);
+      const cut = [...document.querySelectorAll('.stage button, .stage canvas')]
+        .filter((part) => {
+          const { top, right, bottom, left } = part.getBoundingClientRect();
+          return top < -1 || left < -1 || bottom > innerHeight + 1 || right > innerWidth + 1;
+        })
+        .map((part) => `${part.textContent || part.className}: off the screen`);
+      return [...scrolled, ...cut];
+    });
     if (out.length) found[name] = out;
   }
   return found;
@@ -105,7 +141,6 @@ test.concurrent.each(GAMES.map(({ id }) => id))(
     expect(await hidden(page)).toEqual({});
     if (!MOVES[id]) return;
     await MOVES[id](page);
-    await page.locator('.foot .btn, .compared .btn').filter({ hasText: /Next/ }).waitFor();
     expect(await hidden(page)).toEqual({});
   },
   60_000,

@@ -225,7 +225,7 @@
 }
 
 /* A phone held sideways: the buttons go beside the game, which needs all the height there is. */
-@media (min-width: 540px) and (max-height: 550px) {
+@media (min-width: 564px) and (max-height: 550px) {
   .app > .play {
     grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
     gap: 14px;

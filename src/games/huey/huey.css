@@ -332,7 +332,7 @@
 }
 
 /* A phone held sideways. */
-@container (min-width: 480px) and (max-height: 460px) {
+@container (min-width: 480px) and (max-height: 480px) {
   .huey {
     --wheel: min(46cqw, 100cqh - 88px);
     --apart: clamp(24px, 5cqw, 42px);
@@ -357,7 +357,7 @@
   }
 
   .huey .chips {
-    margin: 0 11px;
+    margin: 0 15px;
   }
 
   .huey .chip > div:first-child {
