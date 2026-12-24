@@ -81,7 +81,7 @@ export function Page({
   const places = PLACES.filter(({ to }) => to !== '/players' || me.role !== 'player');
   return (
     <div className="app">
-      <Bar name="Dispatch Games" home="/" beside={<Dashboard className="away" />}>
+      <Bar name="Dispatch Games" home="/" beside={<Dashboard className="leave" />}>
         {places.map(({ to, ...place }) => (
           <Link key={to} to={to} aria-current={to === at ? 'page' : undefined}>
             <Tab {...place} />
